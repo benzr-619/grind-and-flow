@@ -49,7 +49,7 @@ module.exports = {
     }
     const o1 = off.find(x => x.taskId === 'o1').meta;
     expect(o1.parts.asap === 50 && o1.parts.age === 2, 'o1 parts: ' + JSON.stringify(o1.parts));
-    expect(off.find(x => x.taskId === 'o4').meta.parts.norush === -40, 'norush part');
+    expect(off.find(x => x.taskId === 'o4').meta.parts.norush === -20, 'norush part');
     // still once per task per day across re-renders
     await page.evaluate(() => App.olGo('everything')); await page.waitForTimeout(300);
     await page.evaluate(() => App.olGo('today')); await page.waitForTimeout(300);

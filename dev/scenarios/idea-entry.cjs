@@ -1,6 +1,6 @@
 // Idea via the entry bar's priority/date step: title → Tab → "i" → Tab → area → Enter.
 // Desktop: Tab flow, idea chip, idea wins over `idea:` + date, Shift+Enter → Everything not Today.
-// --mobile: the phone's "idea" chip (mutually exclusive with asap/date/no rush).
+// --mobile: the phone's "idea" chip (mutually exclusive with asap/date/whenever).
 const UID = '00000000-0000-0000-0000-000000000001';
 module.exports = {
   seed: () => ({ tasks: [{ id: 'i0', type: 'standalone', title: 'Residents stats series', status: 'idea', tags: [], user_id: UID, date_added: '2026-11-01' }] }),

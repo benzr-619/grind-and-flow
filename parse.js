@@ -214,7 +214,8 @@
 
   function ordinal(n) { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return s[(v - 20) % 10] || s[v] || s[0]; }
 
-  // The priority/date step: asap · no rush · idea · a date (or every …).
+  // The priority/date step: asap · whenever · idea · a date (or every …).
+  // "whenever" is the user-facing name for urgency 'norush' (old "no rush" / "n" still parse).
   // '' → null. Unparseable → { invalid:true, label }. Only exact "i"/"idea" mean idea,
   // so "in 3d" / "in 2w" still reach the date parser.
   function parseWhen(str, today) {
@@ -222,7 +223,7 @@
     const q = raw.toLowerCase();
     if (!q) return null;
     if (q === 'a' || q === 'asap' || q === '!') return { urgency: 'asap', label: 'asap' };
-    if (q === 'n' || q === 'norush' || q === 'no rush' || q === 'no-rush' || q === 'nr') return { urgency: 'norush', label: 'no rush' };
+    if (q === 'w' || q === 'whenever' || q === 'n' || q === 'norush' || q === 'no rush' || q === 'no-rush' || q === 'nr') return { urgency: 'norush', label: 'whenever' };
     if (q === 'i' || q === 'idea') return { idea: true, label: 'idea' };
     const ev = parseEvery(q, today);
     if (ev) return ev;
@@ -241,7 +242,7 @@
   // Title step with inline shortcuts:
   //   "idea: …" prefix → isIdea
   //   "#amd" / "#r" anywhere → area
-  //   trailing "asap" / "!" / "no rush" / "norush" → urgency
+  //   trailing "asap" / "!" / "whenever" / "no rush" / "norush" → urgency
   //   trailing "by fri" / "due dec 4" → dueDate
   //   trailing "every 2w" / "every mon" → recurrence
   // Returns { title, isIdea, area, when } (when = a parseWhen result or null).
@@ -265,9 +266,9 @@
       if (m) { const d = parseDate(m[1], today); if (d) { when = { dueDate: d, label: 'by ' + fmt(d) }; s = s.slice(0, m.index).trim(); } }
     }
     // trailing urgency word
-    m = s.match(/\s+(asap|!|no rush|norush)$/i);
+    m = s.match(/\s+(asap|!|whenever|no rush|norush)$/i);
     if (m) {
-      const u = /asap|!/i.test(m[1]) ? { urgency: 'asap', label: 'asap' } : { urgency: 'norush', label: 'no rush' };
+      const u = /asap|!/i.test(m[1]) ? { urgency: 'asap', label: 'asap' } : { urgency: 'norush', label: 'whenever' };
       if (!when) when = u; else Object.assign(when, { urgency: u.urgency });
       s = s.slice(0, m.index).trim();
       // "fix x asap #amd" order is handled above; also allow "… asap by fri"
