@@ -55,3 +55,6 @@ All four app tables exist in the `public` schema with RLS enabled:
 ## Urgency soonish migration (2026-11-29)
 - Migration `urgency_soonish`: `tasks_urgency_check` dropped and re-added as `urgency is null or urgency in ('asap','soonish')` — `norush` is no longer allowed. Data: Review Tristen’s manuscript, Poster Plan, COVID Manuscript → `soonish`; every other `norush` (Oncology Warm Line) → null. Leadership Study Invites was already archived that day, so it was left alone. `archive` has no urgency column.
 - Gotcha: titles can contain a curly apostrophe (’) — match rows by id, not title.
+
+## Time blocks / done-logging (2026-11-29) — no migration
+- Log-only entries live in `archive` (one row, `archived_at` = the day) + one `task_events` `done` row carrying `seconds`/`minutes`. Blocks are `archive.type = 'block'` (`original_status 'block'`, ids `b…`); event `meta` `{block:true, flow|logged:true}`. Done entries are normal `standalone` archive rows with event `meta.logged = true`. When querying finished work, filter `type <> 'block'` if you want tasks only (and `type <> 'project'` as before).

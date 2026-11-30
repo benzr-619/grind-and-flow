@@ -57,6 +57,13 @@ const App = (() => {
   let _flowSecs = 0, _flowSince = 0; // flow clock (excludes pauses)
   // Session work time in seconds (wall clock) — see _syncCounters.
   let _workSecs = 0, _workSince = 0;
+  // A live time block (entry bar "block", 2026-11-29): a log-only Focus session in flow.
+  // Never a task — this in-memory pseudo-item stands in for one while it runs; ending it
+  // (Back, closing the pop-out, Done) writes one Log entry (Data.logEntry). Lost on reload.
+  let _block = null; // { id, type:'block', title, area }
+  // The item in Focus (or `id`): the live block, else the task.
+  function _focusItem(id = _focusId) { return _block && id === _block.id ? _block : id ? Data.findItem(id) || null : null; }
+  function _isBlock(id = _focusId) { return !!_block && id === _block.id; }
 
   // ── Recurring tasks ──
   // Two kinds: 'rolling' (interval measured from the completion date — fully automatic)
@@ -363,7 +370,7 @@ const App = (() => {
     const glowEl = fdoc.getElementById('focus-orb-glow');
     if (!fz || !meta || !controls) return;
 
-    let task = _focusId ? Data.findItem(_focusId) || null : null;
+    let task = _focusItem();
     if (_focusId && !task) {
       // The task vanished under the session (deleted from the detail popover) — end it.
       _endFocusSession(null);
@@ -447,7 +454,7 @@ const App = (() => {
     // Layout reads spatially: Back to Today (backward) left · main action middle · Done (forward) right.
     const backBtn = `<button class="oc-btn" data-sc="back" onclick="App.removeFromDoing()">Back to Today</button>`;
     const doneBtn = `<button class="oc-btn" data-sc="done" onclick="App.markDoingDone()">Done</button>`;
-    const flowBtn = `<button class="oc-btn${flow ? ' on' : ''}" data-sc="flow" aria-pressed="${flow}" onclick="App.toggleFlow()">${flow ? 'End flow' : 'Flow'}</button>`;
+    const flowBtn = task.type === 'block' ? '' : `<button class="oc-btn${flow ? ' on' : ''}" data-sc="flow" aria-pressed="${flow}" onclick="App.toggleFlow()">${flow ? 'End flow' : 'Flow'}</button>`;
     // Float ↗ — only when PiP exists (it was refused or failed when this session started).
     const floatBtn = _pipSupported && !_pipWin ? `<button class="oc-btn" data-sc="float" onclick="App.openFocusPip()">Float ↗</button>` : '';
     if (atBoundary) {
@@ -471,9 +478,9 @@ const App = (() => {
   function _renderFocusLine() {
     const el = document.getElementById('ol-focus-line');
     if (!el) return;
-    const t = _focusId && !_overlayShown() ? Data.findItem(_focusId) : null;
+    const t = _focusId && !_overlayShown() ? _focusItem() : null;
     el.innerHTML = t
-      ? `<button class="ol-focus-line" onclick="App.focusRaise()" title="Show the focus window">in focus: <span class="ofl-t">${esc(t.title)}</span> · <span id="ol-focus-clock" class="ofl-c"></span></button>`
+      ? `<button class="ol-focus-line" onclick="App.focusRaise()" title="Show the focus window">${_isBlock() ? 'block' : 'in focus'}: <span class="ofl-t">${esc(t.title)}</span> · <span id="ol-focus-clock" class="ofl-c"></span></button>`
       : '';
     if (t) _renderClock();
   }
@@ -582,8 +589,8 @@ const App = (() => {
     } else {
       mid = `<button class="oc-btn" onclick="App.timerTogglePlay()">${isRunning ? 'Pause' : 'Resume'}</button>`
         + (flow ? '' : `<button class="oc-btn" onclick="App.skipSegment()">Skip</button>`)
-        + `<button class="oc-btn${flow ? ' on' : ''}" aria-pressed="${flow}" onclick="App.toggleFlow()">${flow ? 'End flow' : 'Flow'}</button>`;
-      state = flow ? 'flow' : isBreak ? 'break' : 'work';
+        + (task.type === 'block' ? '' : `<button class="oc-btn${flow ? ' on' : ''}" aria-pressed="${flow}" onclick="App.toggleFlow()">${flow ? 'End flow' : 'Flow'}</button>`);
+      state = task.type === 'block' ? 'block · flow' : flow ? 'flow' : isBreak ? 'break' : 'work';
       if (!isRunning) state += ' · paused';
     }
     hover.innerHTML = `
@@ -646,15 +653,29 @@ const App = (() => {
   // Safe to call twice (the second call finds no session).
   function removeFromDoing() {
     _focusHandoff = null;
-    if (_focusId) {
-      const item = Data.findItem(_focusId);
-      const r = _endFocusSession(item);
-      if (item) Data.upsertTask(item);
-      _closeStartedEvent(r);
-    }
+    let note = null;
+    if (_focusId) note = _endCurrentSession();
     _focusId = null; _focusStartEventId = null; _focusSurface = null;
     _renderFocusRow();
     renderBoard();
+    if (note && (olView === 'today' || olView === 'everything')) _olFlash(olView, note, 3200);
+  }
+
+  // End whatever is in Focus as "Back to Today". A task keeps its time on its `started`
+  // event; a live block is written to the Log once. Returns a flash note for a block.
+  function _endCurrentSession() {
+    if (_isBlock()) {
+      const b = _block;
+      const r = _endFocusSession(null);
+      _block = null;
+      Data.logEntry({ kind: 'block', title: b.title, area: b.area, seconds: r.secs, meta: { flow: true } });
+      return `block logged · ${b.title} · ${GFParse.fmtDuration(r.secs)} → Log`;
+    }
+    const item = Data.findItem(_focusId);
+    const r = _endFocusSession(item);
+    if (item) Data.upsertTask(item);
+    _closeStartedEvent(r);
+    return null;
   }
 
   // Done in Focus — complete (archive; recurring spawns its next occurrence), log `done`
@@ -663,6 +684,7 @@ const App = (() => {
   function markDoingDone() {
     const id = _focusId;
     if (!id) return;
+    if (_isBlock()) { removeFromDoing(); return; } // Done on a block = end it (logged once)
     const item = Data.findItem(id);
     if (!item) { removeFromDoing(); return; }
     const overlay = _overlayShown();
@@ -767,23 +789,38 @@ const App = (() => {
   function startTask(id, opts = {}) {
     const item = Data.findItem(id);
     if (!item || item.type === 'project') return;
+    const pos = Data.todayPosition(id); // telemetry: where it sat on Today when started
     if (_focusId === id && timerTask && timerTask.id === id) {
       if (opts.flow && !_flowMode && !timerAtBoundary) toggleFlow();
       focusRaise();
       return;
     }
+    _beginSession(id, !!opts.flow);
+    _focusStartEventId = Data.logEvent(id, 'started', null, { ...pos, ...(_flowMode ? { flow: true } : {}) }).id;
+    _openSurface(id);
+  }
+
+  // Start a live time block (entry bar "block"): Focus in flow, nothing logged until it
+  // ends. Call inside the keydown, like startTask (the pop-out needs the gesture).
+  function startBlock({ title, area }) {
+    const id = 'blk' + Date.now();
+    _beginSession(id, true);
+    _block = { id, type: 'block', title, area: area || null };
+    _focusStartEventId = null;
+    _openSurface(id);
+  }
+
+  // End anything in Focus (as Back to Today) and set up a new session on `id`.
+  function _beginSession(id, flow) {
     _focusHandoff = null;
-    if (_focusId) {
-      const prev = Data.findItem(_focusId);
-      const r = _endFocusSession(prev);
-      if (prev) Data.upsertTask(prev);
-      _closeStartedEvent(r);
-    } else {
-      _endFocusSession(null); // clear any stray timer state
-    }
+    let note = null;
+    if (_focusId) note = _endCurrentSession();
+    else _endFocusSession(null); // clear any stray timer state
+    if (note && (olView === 'today' || olView === 'everything')) _olFlash(olView, note, 3200);
     _focusId = id;
-    _flowMode = !!opts.flow; _flowUsed = _flowMode;
-    _focusStartEventId = Data.logEvent(id, 'started', null, _flowMode ? { flow: true } : null).id;
+    _flowMode = flow; _flowUsed = flow;
+  }
+  function _openSurface(id) {
     const wantPip = _pipSupported && !_isMobile();
     _focusSurface = !wantPip ? 'overlay' : _pipWin ? 'pip' : 'pending';
     if (wantPip && !_pipWin) _openPip(); // must stay synchronous with the gesture
@@ -791,7 +828,7 @@ const App = (() => {
   }
 
   function activateTask(id) {
-    const item = Data.findItem(id); if (!item) return;
+    const item = _focusItem(id); if (!item) return;
     if (timerTask && timerTask.id === id) { timerAtBoundary = false; _startTimer(); _renderFocusRow(); _renderTimerTrack(); return; }
     clearInterval(timerInterval);
     _workSecs = 0; _workSince = 0; _flowSecs = 0; _flowSince = 0;
@@ -809,7 +846,7 @@ const App = (() => {
   // nudge), the clock counts up from now, Skip hides. Off: start small — the first
   // 5-minute work segment of TIMER_SEQ. Running state only (not at a boundary).
   function toggleFlow() {
-    if (!timerTask || timerAtBoundary) return;
+    if (!timerTask || timerAtBoundary || _isBlock()) return; // a block is always flow
     if (!_flowMode) {
       _flowMode = true;
       _flowSecs = 0; _flowSince = 0;
@@ -1643,8 +1680,8 @@ const App = (() => {
             <div class="ol-row-title" onclick="App.olOpenDetail('${t.id}')">${esc(t.title)}</div>
             ${_olMeta(t) ? `<div class="ol-row-meta">${esc(_olMeta(t))}</div>` : ''}
           </div>
+          <button class="ol-hv ol-start"${i === 0 ? ' data-sc="start"' : ''} onclick="App.olStart('${t.id}')"><span class="ol-start-dot" aria-hidden="true"></span>start</button>
           <button class="ol-hv ol-notoday" onclick="App.olSendBack('${t.id}')">not today →</button>
-          ${i === 0 ? `<button class="ol-start" data-sc="start" onclick="App.olStart('${t.id}')"><span class="ol-start-dot" aria-hidden="true"></span>start</button>` : ''}
           <button class="ol-hv ol-done" aria-label="Mark done" title="Done" onclick="App.olDone('${t.id}')"></button>
         </div>
       </li>`).join('')}</ol>
@@ -1766,7 +1803,14 @@ const App = (() => {
   // Everything); Shift+Enter → straight onto Today. Backspace on an empty field steps
   // back; Esc clears. Parsing lives in parse.js (GFParse). Step 2 takes asap · soonish ·
   // idea · a date — idea (i / idea, or the `idea:` title prefix) wins over urgency/date.
-  const _OL_WHEN_HINTS = ['asap', 'soonish', 'idea', 'every 2w', 'in 3d'];
+  const _OL_WHEN_HINTS = ['asap', 'soonish', 'idea', 'block', 'done 45m', 'every 2w', 'in 3d'];
+  // block / done (2026-11-29) are log-only: "block" starts a flow block on Enter, "block 45m"
+  // logs one that already happened, "done [45m]" logs a finished task — all today, never tasks.
+  const _isLogWhen = w => !!(w && !w.invalid && (w.block || w.done));
+  function _logWhenHint(w) {
+    return w.block && !w.seconds ? 'enter → start block (flow · logged when it ends)'
+      : w.block ? 'enter → log block to the Log' : 'enter → log as done (→ Log)';
+  }
 
   function _entryBarHtml(ctx) {
     return `<div class="ol-entry ol-entry-${ctx}" id="ol-entry-${ctx}">
@@ -1816,11 +1860,13 @@ const App = (() => {
         return chip(h, on, h);
       }).join('');
       if (cur && !cur.invalid && !_OL_WHEN_HINTS.some(h => GFParse.parseWhen(h, today)?.label === cur.label)) hints += `<span class="ol-chip on static">${esc(cur.label)}</span>`;
-      keyhint = cur && cur.invalid ? 'try asap, soonish, idea, fri, dec 4, every 2w' : 'tab → area   ·   enter → save';
+      keyhint = cur && cur.invalid ? 'try asap, soonish, idea, block, done 45m, fri, every 2w'
+        : _isLogWhen(cur) ? 'tab → area   ·   ' + _logWhenHint(cur) : 'tab → area   ·   enter → save';
     } else {
       const cur = GFParse.parseArea(S.field);
       hints = Data.AREAS.map(a => chip(a, cur === a, a)).join('');
-      keyhint = S.when?.idea ? 'enter → save idea (→ Everything)'
+      keyhint = _isLogWhen(S.when) ? _logWhenHint(S.when)
+        : S.when?.idea ? 'enter → save idea (→ Everything)'
         : 'enter → save' + (ctx === 'today' ? '   ·   shift+enter → straight onto Today' : '');
     }
     box.querySelector('.ol-hints').innerHTML = hints;
@@ -1862,7 +1908,7 @@ const App = (() => {
       if (S.step === 0 && S.field.trim()) { S.title = S.field.trim(); S.field = ''; S.step = 1; }
       else if (S.step === 1) {
         const w = GFParse.parseWhen(S.field, today);
-        if (w && w.invalid) { _olFlash(ctx, "didn't catch that — try asap, soonish, idea, fri, dec 4, every 2w"); return; }
+        if (w && w.invalid) { _olFlash(ctx, "didn't catch that — try asap, soonish, idea, block, done 45m, fri, every 2w"); return; }
         S.whenRaw = S.field; S.when = w; S.field = ''; S.step = 2;
       }
       _entrySync(ctx);
@@ -1879,21 +1925,30 @@ const App = (() => {
     }
   }
 
-  function _olSave(ctx, toToday) {
+  // Resolve what the bar holds → { pt, when, area } or null (with a flash) when it can't save.
+  function _olResolve(ctx) {
     const S = _entry[ctx];
     const today = Data.localToday();
     const rawTitle = S.step === 0 ? S.field : S.title;
-    if (!rawTitle.trim()) return;
+    if (!rawTitle.trim()) return null;
     const pt = GFParse.parseTitle(rawTitle, today);
     let when = pt.when;
     if (S.step === 1 && S.field.trim()) when = GFParse.parseWhen(S.field, today);
     else if (S.step === 2 && S.when) when = S.when;
-    if (when && when.invalid) { _olFlash(ctx, "didn't catch that date — fix it or clear it"); return; }
+    if (when && when.invalid) { _olFlash(ctx, "didn't catch that — fix it or clear it"); return null; }
     let area = pt.area;
     if (S.step === 2 && S.field.trim()) {
       area = GFParse.parseArea(S.field);
-      if (!area) { _olFlash(ctx, 'area: r, a, e or h'); return; }
+      if (!area) { _olFlash(ctx, 'area: r, a, e or h'); return null; }
     }
+    return { pt, when, area };
+  }
+
+  function _olSave(ctx, toToday) {
+    const res = _olResolve(ctx);
+    if (!res) return;
+    const { pt, when, area } = res;
+    if (_isLogWhen(when)) { _olLogEntry(ctx, pt, when, area); return; }
     if (ctx === 'today' && toToday === undefined) toToday = false;
     // Idea wins: no urgency, no date, no recurrence, never straight onto Today.
     const isIdea = pt.isIdea || !!when?.idea;
@@ -1911,6 +1966,56 @@ const App = (() => {
     if (ctx === 'everything') _olHighlight(task.id);
   }
 
+  // block / done from the bar: log-only, never a task. Urgency/date don't apply.
+  function _olLogEntry(ctx, pt, when, area) {
+    const title = GFParse.normalizeCase(pt.title);
+    _entry[ctx] = _emptyEntry();
+    _entrySync(ctx);
+    if (when.block && !when.seconds) {
+      startBlock({ title, area }); // synchronous with the keydown — the pop-out needs it
+      _olFlash(ctx, `block started · ${title} (flow)`);
+      return;
+    }
+    Data.logEntry({ kind: when.block ? 'block' : 'done', title, area, seconds: when.seconds, meta: { logged: true } });
+    const dur = when.seconds ? ` · ${GFParse.fmtDuration(when.seconds)}` : '';
+    _olFlash(ctx, when.block ? `block logged${dur} → Log` : `✓ ${title}${dur} → Log`);
+  }
+
+  // ⌥S / ⌥⇧S with something typed in the bar (2026-11-29). Returns false when the bar is
+  // empty (the caller then starts Today item 1). block / done → same as Enter. Otherwise a
+  // close match among open + recurring tasks starts that task; else the task is created
+  // (normal parse) at the TOP of Today and started. The bar is cleared either way.
+  function _olStartFromBar(flow) {
+    const ctx = olView === 'everything' ? 'everything' : olView === 'today' ? 'today' : null;
+    if (!ctx) return false;
+    const S = _entry[ctx];
+    if (!(S.step === 0 ? S.field : S.title).trim()) return false;
+    const res = _olResolve(ctx);
+    if (!res) return true;
+    const { pt, when, area } = res;
+    if (_isLogWhen(when)) { _olLogEntry(ctx, pt, when, area); return true; }
+    if (pt.isIdea || when?.idea) { _olFlash(ctx, 'ideas can\'t be started — enter saves it'); return true; }
+    const pool = Data.get().tasks.filter(t => t.status === 'open' || t.status === 'recurring');
+    const hit = GFParse.closeMatch(pt.title, pool);
+    let id, note;
+    if (hit) { id = hit.id; note = `starting ${hit.title}`; }
+    else {
+      const task = Data.addTask({
+        title: GFParse.normalizeCase(pt.title), area, source: 'app',
+        urgency: when?.urgency || null, dueDate: when?.dueDate || '', recur: when?.recur || null,
+        toToday: true, todayTop: true,
+      });
+      if (!task) return true;
+      id = task.id; note = `saved → top of Today · starting`;
+    }
+    _entry[ctx] = _emptyEntry();
+    _entrySync(ctx);
+    startTask(id, { flow: !!flow }); // synchronous with the keydown — the pop-out needs it
+    _olRefreshLists();
+    _olFlash(ctx, note);
+    return true;
+  }
+
   // Duplicate hint: on a close title match with an open task / idea / recurring task,
   // show "already have: …" with keep both (dismiss for this title) or open existing.
   function _olDupHint(ctx) {
@@ -1918,7 +2023,8 @@ const App = (() => {
     const box = document.querySelector(`#ol-entry-${ctx} .ol-dup`);
     if (!box) return;
     const raw = S.step === 0 ? S.field : S.title;
-    const title = raw.trim() ? GFParse.parseTitle(raw, Data.localToday()).title : '';
+    const logOnly = _isLogWhen(S.step === 1 ? GFParse.parseWhen(S.field, Data.localToday()) : S.when);
+    const title = raw.trim() && !logOnly ? GFParse.parseTitle(raw, Data.localToday()).title : '';
     const pool = Data.get().tasks.filter(t => t.status === 'open' || t.status === 'idea' || t.status === 'recurring');
     const hit = title && S.dupKeep !== title ? GFParse.closeMatch(title, pool) : null;
     if (!hit) { box.hidden = true; box.innerHTML = ''; return; }
@@ -1976,7 +2082,7 @@ const App = (() => {
     (Data.get().archive || []).forEach(a => {
       if (a.type === 'project' || !inWeek.has(a.archivedAt)) return;
       const m = evMin[a.id] != null ? evMin[a.id] : (a.timeSpent || 0) * 60;
-      byDay[a.archivedAt].push({ id: a.id, title: a.title, area: a.area || '', m });
+      byDay[a.archivedAt].push({ id: a.id, title: a.title, area: a.area || '', m, block: a.type === 'block' });
     });
     // Focus minutes on tasks that are still open, by the day they were logged
     Data.events().forEach(e => {
@@ -2002,12 +2108,14 @@ const App = (() => {
       const name = new Date(d + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
       return `<section class="lg-day">
         <div class="lg-day-head"><span>${name}</span><span>${_logFmtMin(tot)}</span></div>
-        ${rows.map(r => `<div class="lg-row" data-id="${r.id}">
-          <span class="lg-t">${esc(r.title)}${r.open ? ' <span class="lg-open">· still open</span>' : ''}</span>
+        ${rows.map(r => `<div class="lg-row${r.block ? ' lg-block' : ''}" data-id="${r.id}">
+          <span class="lg-mk" aria-hidden="true">${r.open ? '' : r.block ? '' : '✓'}</span>
+          <span class="lg-t">${esc(r.title)}${r.open ? ' <span class="lg-open">· still open</span>' : r.block ? ' <span class="lg-open">· block</span>' : ''}</span>
           <span class="lg-a">${esc(r.area)}</span>
-          <span class="lg-m">${_logFmtMin(r.m)}</span>
+          ${r.open ? `<span class="lg-m">${_logFmtMin(r.m)}</span>`
+            : `<button type="button" class="lg-m lg-m-edit" id="lg-m-${r.id}" title="Edit time" onclick="App.logEditMin('${r.id}')">${_logFmtMin(r.m)}</button>`}
           ${r.open ? '<span class="lg-acts"></span>' : `<span class="lg-acts" id="lg-acts-${r.id}">
-            <button class="od-link" onclick="App.logRestore('${r.id}')">restore</button>
+            ${r.block ? '' : `<button class="od-link" onclick="App.logRestore('${r.id}')">restore</button>`}
             <button class="od-link danger" onclick="App.logDelAsk('${r.id}')">delete</button></span>`}
         </div>`).join('')}
       </section>`;
@@ -2046,6 +2154,35 @@ const App = (() => {
       <button class="od-link" onclick="App.olGo('log')">no</button>`;
   }
   function logDel(id) { Data.deleteFromArchive(id); renderBoard(); }
+  // Inline time edit on a finished row or block (2026-11-29): the minutes turn into a
+  // small field; Enter / blur saves (45 · 45m · 1h30 · 1.5h), Esc cancels. Writes the
+  // row's done-event seconds via Data.setLoggedSeconds.
+  function logEditMin(id) {
+    const btn = document.getElementById('lg-m-' + id); if (!btn) return;
+    const L = _logData(_logWeek);
+    const row = Object.values(L.byDay).flat().find(r => r.id === id && !r.open);
+    const cur = row ? Math.round(row.m / 60) : 0;
+    const inp = document.createElement('input');
+    inp.className = 'lg-m lg-m-input'; inp.value = cur ? String(cur) : ''; inp.placeholder = 'min';
+    inp.setAttribute('aria-label', 'Minutes');
+    let done = false;
+    const finish = save => {
+      if (done) return; done = true;
+      if (save) {
+        const v = inp.value.trim();
+        const secs = v === '' || v === '0' ? 0 : GFParse.parseDuration(v);
+        if (secs != null && secs !== (row ? row.m : 0)) Data.setLoggedSeconds(id, secs);
+      }
+      renderBoard();
+    };
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    inp.addEventListener('blur', () => finish(true));
+    btn.replaceWith(inp);
+    inp.focus(); inp.select();
+  }
   // ── Everything (zoom out) — Prompt 5 ──
   // Every open task, recurring task and idea floats in labeled clusters. Regroup by
   // area / urgency / date entered; items keep stable DOM nodes keyed by id so a regroup
@@ -2389,8 +2526,8 @@ const App = (() => {
     { scope: 'global',  keys: ['alt+KeyT'],  action: 'today',      label: 'Today' },
     { scope: 'global',  keys: ['alt+KeyE'],  action: 'everything', label: 'Everything (zoom out)' },
     { scope: 'global',  keys: ['alt+KeyL'],  action: 'log',        label: 'Log' },
-    { scope: 'global',  keys: ['alt+KeyS'],  action: 'start',      label: 'Start Today item 1' },
-    { scope: 'global',  keys: ['alt+shift+KeyS'], action: 'startFlow', label: 'Start Today item 1 in flow (no breaks)' },
+    { scope: 'global',  keys: ['alt+KeyS'],  action: 'start',      label: 'Start what\'s typed in the bar (match or new, top of Today), else Today item 1' },
+    { scope: 'global',  keys: ['alt+shift+KeyS'], action: 'startFlow', label: 'Same, in flow (no breaks)' },
     { scope: 'global',  keys: ['alt+Slash'], action: 'help',       label: 'Show / hide this list' },
     { scope: 'focus',   keys: ['Space'],     action: 'playPause',  label: 'Pause / resume (start the next segment at a boundary)' },
     { scope: 'focus',   keys: ['Escape'],    action: 'back',       label: 'Back to Today' },
@@ -2408,6 +2545,10 @@ const App = (() => {
     ['every 2nd and 4th mon · every last fri', 'repeat on certain weeks of the month'],
     ['idea (i) · idea: …', 'an idea → Everything'],
     ['#amd · #r', 'area inline (step 3: r, a, e, h)'],
+    ['block', 'start a time block now, in flow — logged when it ends, never a task'],
+    ['block 45m · block 1h30', 'log a block you already did, today'],
+    ['done · done 1h', 'log a finished task straight to the Log, today'],
+    ['45m · 90m · 1h · 1.5h · 1 hour', 'durations'],
   ];
   const _IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   let _shortcutsOpen = false;
@@ -2519,8 +2660,8 @@ const App = (() => {
     const handoff = _focusHandoff && !_focusId;
     switch (action) {
       case 'today': case 'everything': case 'log': olGo(action); break;
-      case 'start': { const first = Data.todayList()[0]; if (first) olStart(first.id); break; }
-      case 'startFlow': { const first = Data.todayList()[0]; if (first) startTask(first.id, { flow: true }); break; }
+      case 'start': { if (_olStartFromBar(false)) break; const first = Data.todayList()[0]; if (first) olStart(first.id); break; }
+      case 'startFlow': { if (_olStartFromBar(true)) break; const first = Data.todayList()[0]; if (first) startTask(first.id, { flow: true }); break; }
       case 'help': toggleShortcuts(); break;
       case 'playPause': {
         if (handoff || !_focusId) break;
@@ -2620,7 +2761,7 @@ const App = (() => {
     olGo, olDone, olSendBack, olPull, olStart, olOpenDetail, olCloseDetail, olHideOffer, olShowOffer, olOfferAll,
     _olDragStart, _olDragEnd, _olListDragOver, _olDrop, _olKey, _olInput, _olChip, _olDupKeep, _olDupOpen,
     evMode, _evCanvasClick, _odSet, _odToday, _odMakeTask, _odDelAsk, _odDel,
-    logWeek, logRestore, logDelAsk, logDel,
+    logWeek, logRestore, logEditMin, logDelAsk, logDel,
     // Phone
     _phSave, _phWhen, _phPickDate, _phArea, _phDone, _phTouchStart, _phTouchMove, _phTouchEnd,
   };

@@ -101,7 +101,9 @@ module.exports = {
     // ⌥/ cheat sheet — opens from inside the bar; plain Esc closes it without clearing the text
     expect(await alt('Slash'), '⌥/ prevented');
     expect(!!(await page.$('#ol-shortcuts')), '⌥/ opens cheat sheet');
-    expect((await page.textContent('#ol-shortcuts')).includes('Start Today item 1'), 'sheet lists shortcuts');
+    const s0 = await page.textContent('#ol-shortcuts');
+    expect(s0.includes('else Today item 1'), 'sheet lists shortcuts');
+    expect(['Entry bar', 'block 45m', 'done · done 1h', 'every 2nd and 4th mon', 'soonish'].every(x => s0.includes(x)), 'sheet lists entry syntax');
     await page.screenshot({ path: (process.env.SHOT_DIR || '.') + '/shortcuts-sheet.png' });
     await alt('KeyL');
     expect(await view() === 'today', 'other keys inert while sheet open');

@@ -74,6 +74,38 @@ eq(P.parseWhen('every 25th', T).recur.dueDate, '2026-11-25', 'every 25th → tod
 eq(P.parseWhen('every 31st', T).recur.dueDate, '2026-11-30', 'every 31st clamps to month end');
 eq(P.parseWhen('every 5d', T).label, '↻ every 5 days', 'recur label');
 
+// ── parseDuration / block / done (2026-11-29) ──
+eq(P.parseDuration('45m'), 2700, '45m');
+eq(P.parseDuration('90m'), 5400, '90m');
+eq(P.parseDuration('1h'), 3600, '1h');
+eq(P.parseDuration('1h30'), 5400, '1h30');
+eq(P.parseDuration('1h 30m'), 5400, '1h 30m');
+eq(P.parseDuration('1.5h'), 5400, '1.5h');
+eq(P.parseDuration('1 hour'), 3600, '1 hour');
+eq(P.parseDuration('2 hours'), 7200, '2 hours');
+eq(P.parseDuration('45 minutes'), 2700, '45 minutes');
+eq(P.parseDuration('45 min'), 2700, '45 min');
+eq(P.parseDuration('1:30'), 5400, '1:30');
+eq(P.parseDuration('45'), 2700, 'bare number = minutes');
+eq(P.parseDuration('0m'), null, '0m → null');
+eq(P.parseDuration('soon'), null, 'gibberish → null');
+eq(P.parseDuration(''), null, 'empty → null');
+eq(P.fmtDuration(5400), '1h 30m', 'fmt 1h 30m');
+eq(P.fmtDuration(3600), '1h', 'fmt 1h');
+eq(P.fmtDuration(2700), '45m', 'fmt 45m');
+eq(P.parseWhen('block', T), { block: true, label: 'block' }, 'block → live');
+eq(P.parseWhen('Block', T).block, true, 'block case-insensitive');
+eq(P.parseWhen('block 45m', T), { block: true, seconds: 2700, label: 'block · 45m' }, 'block 45m → past');
+eq(P.parseWhen('block 1h30', T).seconds, 5400, 'block 1h30');
+eq(P.parseWhen('block 1 hour', T).seconds, 3600, 'block 1 hour');
+eq(P.parseWhen('block xyz', T).invalid, true, 'block + bad duration → invalid');
+eq(P.parseWhen('done', T), { done: true, seconds: 0, label: 'done' }, 'done → 0s');
+eq(P.parseWhen('done 45m', T), { done: true, seconds: 2700, label: 'done · 45m' }, 'done 45m');
+eq(P.parseWhen('done 1.5h', T).label, 'done · 1h 30m', 'done 1.5h label');
+eq(P.parseWhen('done soon', T).invalid, true, 'done + bad duration → invalid');
+eq(P.parseWhen('blocks', T).invalid, true, 'blocks is not block');
+eq(P.parseTitle('fix the block', T).when, null, 'block in a title is just a word');
+
 // ── parseArea ──
 eq(P.parseArea('r'), 'Research', 'r');
 eq(P.parseArea('a'), 'AMD', 'a');

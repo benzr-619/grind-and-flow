@@ -8,6 +8,10 @@
 //   parseWhen('dec 4', today)→ { dueDate:'2026-12-04', label:'by Dec 4' }
 //   parseWhen('every 2w')    → { recur:{ recurrence:'rolling', … }, label:'↻ every 2 weeks' }
 //   parseWhen('every 2nd & 4th mon') → { recur:{ recurrence:'anchored', recurrenceWeekdays:[0], recurrenceNth:[2,4], … }, label:'↻ 2nd & 4th Mon' }
+//   parseWhen('block')       → { block:true, label:'block' }            (start a flow block now)
+//   parseWhen('block 45m')   → { block:true, seconds:2700, label:'block · 45m' } (already happened)
+//   parseWhen('done 1h')     → { done:true, seconds:3600, label:'done · 1h' }  ('done' alone → 0s)
+//   parseDuration('1h30')    → 5400 (seconds)
 //   parseArea('r')           → 'Research'
 //   parseTitle('#amd fix x asap') → { title:'fix x', area:'AMD', when:{…} }
 
@@ -215,6 +219,26 @@
 
   function ordinal(n) { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return s[(v - 20) % 10] || s[v] || s[0]; }
 
+  // Duration → whole seconds, or null. 45m · 90m · 1h · 1h30 · 1h 30m · 1.5h · 1:30 ·
+  // "1 hour" · "45 minutes" · "2 hrs" · bare "45" (= minutes). Must be > 0.
+  function parseDuration(str) {
+    const q = (str || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!q) return null;
+    let m, secs = null;
+    if ((m = q.match(/^(\d+(?:\.\d+)?)$/))) secs = +m[1] * 60;
+    else if ((m = q.match(/^(\d+):([0-5]\d)$/))) secs = +m[1] * 3600 + +m[2] * 60;
+    else if ((m = q.match(/^(\d+(?:\.\d+)?) ?(?:m|min|mins|minute|minutes)$/))) secs = +m[1] * 60;
+    else if ((m = q.match(/^(\d+(?:\.\d+)?) ?(?:h|hr|hrs|hour|hours)(?: ?(\d+) ?(?:m|min|mins|minute|minutes)?)?$/))) secs = +m[1] * 3600 + (m[2] ? +m[2] * 60 : 0);
+    if (secs == null || !isFinite(secs)) return null;
+    secs = Math.round(secs);
+    return secs > 0 ? secs : null;
+  }
+  // 2700 → "45m", 5400 → "1h 30m", 3600 → "1h"
+  function fmtDuration(secs) {
+    const m = Math.round((secs || 0) / 60), h = Math.floor(m / 60), r = m % 60;
+    return h ? (r ? `${h}h ${r}m` : `${h}h`) : `${r}m`;
+  }
+
   // The priority/date step: asap · soonish · idea · a date (or every …).
   // Urgency levels: asap → soonish → blank (null). 'norush' / whenever / w / no rush / n
   // were retired 2026-11-29 and no longer parse. "s" can't collide: weekdays need ≥2
@@ -228,6 +252,16 @@
     if (q === 'a' || q === 'asap' || q === '!') return { urgency: 'asap', label: 'asap' };
     if (q === 's' || q === 'soon' || q === 'soonish') return { urgency: 'soonish', label: 'soonish' };
     if (q === 'i' || q === 'idea') return { idea: true, label: 'idea' };
+    // Log-only entries (never tasks): "block" (start a flow block now), "block <dur>"
+    // (a block that already happened, today), "done" / "done <dur>" (finished, today).
+    const lm = q.match(/^(block|done)(?: (.+))?$/);
+    if (lm) {
+      const kind = lm[1];
+      if (!lm[2]) return kind === 'block' ? { block: true, label: 'block' } : { done: true, seconds: 0, label: 'done' };
+      const secs = parseDuration(lm[2]);
+      if (!secs) return { invalid: true, label: raw };
+      return { [kind]: true, seconds: secs, label: `${kind} · ${fmtDuration(secs)}` };
+    }
     const ev = parseEvery(q, today);
     if (ev) return ev;
     const d = parseDate(q.replace(/^(by|due|before) /, ''), today);
@@ -321,7 +355,7 @@
     return bestScore >= 0.6 ? best : null;
   }
 
-  const api = { AREAS, CASE_WORDS, normalizeCase, parseWhen, parseArea, parseTitle, parseDate, parseEvery, nextNthWeekday, nthLabel, closeMatch, ymd, addDays, fmt };
+  const api = { AREAS, CASE_WORDS, normalizeCase, parseWhen, parseDuration, fmtDuration, parseArea, parseTitle, parseDate, parseEvery, nextNthWeekday, nthLabel, closeMatch, ymd, addDays, fmt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GFParse = api;
 })(typeof window !== 'undefined' ? window : globalThis);

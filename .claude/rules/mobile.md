@@ -27,3 +27,6 @@ The old companion's `_renderMobileApp` / `_m*` functions and `.m-*` CSS are unre
 
 ## Not verified
 Real-device iOS Safari / installed PWA (keyboard + safe areas) — only checked in headless Chromium at 390×844 with simulated touch.
+
+## 2026-11-29
+- Only change: the **soonish** chip replaced whenever. No blocks, done-logging or Focus on the phone — `_phSave` uses `parseTitle` only, so "block" / "done" typed on the phone are just words in the title.

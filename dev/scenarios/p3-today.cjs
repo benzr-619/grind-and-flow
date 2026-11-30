@@ -55,7 +55,12 @@ module.exports = {
     await page.click('.ol-off-row[data-id="t3"] .ol-add'); await page.waitForTimeout(300);
     todayTitles = await page.$$eval('.ol-row-title', els => els.map(e => e.textContent));
     expect(todayTitles.join('|') === 'Call the bank|Urgent reply|Grant budget', 'pulled: ' + todayTitles);
-    expect(await page.$$eval('.ol-start', e => e.length) === 1, 'one start button');
+    // every row has a hover-only start; only item 1's carries data-sc (2026-11-29)
+    expect(await page.$$eval('.ol-li .ol-start', e => e.length) === 3, 'start on every row');
+    expect(await page.$$eval('.ol-start[data-sc="start"]', e => e.map(x => x.closest('.ol-li').dataset.id)).then(a => a.length === 1), 'data-sc only on item 1');
+    expect(await page.$eval('.ol-li:nth-child(2) .ol-start', e => getComputedStyle(e).opacity) === '0', 'start hidden until hover');
+    await page.hover('.ol-li:nth-child(2)'); await page.waitForTimeout(250);
+    expect(await page.$eval('.ol-li:nth-child(2) .ol-start', e => getComputedStyle(e).opacity) === '1', 'start shows on hover');
     // drag Grant budget above Call the bank
     await page.dragAndDrop('.ol-li[data-id="t3"]', '.ol-li:first-child', { targetPosition: { x: 40, y: 5 } });
     todayTitles = await page.$$eval('.ol-row-title', els => els.map(e => e.textContent));

@@ -257,7 +257,7 @@ const Data = (() => {
   }
 
   function restoreFromArchive(id) {
-    const item = _state.archive.find(i => i.id === id); if (!item || item.type === 'project') return;
+    const item = _state.archive.find(i => i.id === id); if (!item || item.type === 'project' || item.type === 'block') return;
     const restored = { ...item };
     delete restored.archivedAt;
     delete restored.originalStatus;
@@ -290,6 +290,12 @@ const Data = (() => {
     const t = localToday();
     const orders = _state.tasks.filter(x => x.todayDate === t && x.todayOrder != null).map(x => +x.todayOrder);
     return orders.length ? Math.max(...orders) + 1 : 1;
+  }
+
+  function _topTodayOrder() {
+    const t = localToday();
+    const orders = _state.tasks.filter(x => x.todayDate === t && x.todayOrder != null).map(x => +x.todayOrder);
+    return orders.length ? Math.min(...orders) - 1 : 1;
   }
 
   // Append-only event log. Optimistic like everything else (the sync is fire-and-forget).
@@ -332,7 +338,8 @@ const Data = (() => {
   // addTask — the one creation path for the entry bar (Today, Everything, phone).
   // `recur` (optional) carries recurrence fields ({recurrence, recurrenceIntervalN, …});
   // when present the task is created with status 'recurring'.
-  function addTask({ title, urgency, dueDate, area, toToday, isIdea, source, notes, recur } = {}) {
+  // `todayTop` (with toToday) puts it at the top of Today instead of the bottom.
+  function addTask({ title, urgency, dueDate, area, toToday, todayTop, isIdea, source, notes, recur } = {}) {
     title = (title || '').trim();
     if (!title) return null;
     const id = 't' + Date.now() + Math.floor(Math.random() * 1000);
@@ -352,7 +359,7 @@ const Data = (() => {
       purpose: null, effort: null, source: source || 'app', meta: null,
     };
     if (recur) Object.assign(task, recur, { recurrenceSeriesId: id });
-    if (toToday && !isIdea) { task.todayDate = today; task.todayOrder = _nextTodayOrder(); }
+    if (toToday && !isIdea) { task.todayDate = today; task.todayOrder = todayTop ? _topTodayOrder() : _nextTodayOrder(); }
     upsertTask(task);
     logEvent(id, 'added');
     if (task.todayDate) logEvent(id, 'pulled', null, { from: 'entry', offeredRank: null, score: null, parts: null, ...todayPosition(id, 'toPosition') });
@@ -430,6 +437,52 @@ const Data = (() => {
     archiveItemWithDate(id, dateStr || localToday());
   }
 
+  // Log-only entries (2026-11-29): never a task, so never on Today / Offered / Everything,
+  // in ranking, selectors or the duplicate hint. One `archive` row (archived today) + one
+  // `done` event that carries the time — the Log sums event seconds, so totals just work.
+  //   kind 'block' → archive.type 'block' (original_status 'block'); meta.block = true
+  //   kind 'done'  → a normal finished row (type 'standalone');      meta.logged = true
+  // `meta` merges over that (live blocks add flow:true; past ones logged:true).
+  function logEntry({ kind, title, area, seconds, meta } = {}) {
+    title = (title || '').trim();
+    if (!title) return null;
+    const isBlock = kind === 'block';
+    const id = (isBlock ? 'b' : 't') + Date.now() + Math.floor(Math.random() * 1000);
+    const today = localToday();
+    const secs = Math.max(0, Math.round(seconds || 0));
+    const mins = Math.round(secs / 60);
+    const row = {
+      id, type: isBlock ? 'block' : 'standalone', title, status: 'done', originalStatus: isBlock ? 'block' : 'open',
+      archivedAt: today, dateAdded: today, dueDate: '', scheduledDate: '', notes: '', blocked: false, blockedReason: '',
+      tags: [], subtasks: [], timeSpent: mins, recurrence: null, recurrenceSeriesId: null,
+      area: AREAS.includes(area) ? area : null, source: 'app',
+    };
+    _state.archive.push(row);
+    _syncA(row);
+    logEvent(id, 'done', mins || null, { ...(isBlock ? { block: true } : { logged: true }), ...(meta || {}) }, secs);
+    return row;
+  }
+
+  // Inline Log edit: set a finished row's total time to `secs`. The difference goes on its
+  // `done` event (the session event); if that would go negative, earlier events for the
+  // row are zeroed and the done event takes the whole total. Rows from before task_events
+  // (no events) get archive.time_spent instead.
+  function setLoggedSeconds(archiveId, secs) {
+    const a = _state.archive.find(x => x.id === archiveId); if (!a) return;
+    secs = Math.max(0, Math.round(secs || 0));
+    const evs = events().filter(e => e.taskId === archiveId);
+    const done = [...evs].reverse().find(e => e.event === 'done');
+    a.timeSpent = Math.round(secs / 60);
+    _syncA(a);
+    if (!done) return;
+    const val = e => e.seconds != null ? e.seconds : (e.minutes || 0) * 60;
+    const others = evs.filter(e => e !== done && val(e));
+    const rest = others.reduce((n, e) => n + val(e), 0);
+    if (secs >= rest) { setEventMinutes(done.id, Math.round((secs - rest) / 60) || null, secs - rest); return; }
+    others.forEach(e => setEventMinutes(e.id, null, 0));
+    setEventMinutes(done.id, Math.round(secs / 60) || null, secs);
+  }
+
   // ── Selectors ──
   function todayList() {
     const t = localToday();
@@ -446,7 +499,7 @@ const Data = (() => {
     setClient, load, get, findItem,
     upsertTask, deleteItem, archiveItemWithDate, restoreFromArchive, deleteFromArchive,
     AREAS, localToday, addTask, pullToToday, sendBack, reorderToday, completeTask, logEvent, setEventMinutes, patchEventMeta,
-    todayPosition, snapshotPriorDay,
+    todayPosition, snapshotPriorDay, logEntry, setLoggedSeconds,
     todayList, openTasks, recurringTasks, ideas, events,
   };
 })();

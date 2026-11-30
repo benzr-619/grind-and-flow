@@ -809,6 +809,8 @@ body { background: var(--ol-bg); color: var(--ol-ink); }
 .ol-start { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; font-size: 13px; color: var(--ol-ink); border: 1px solid var(--ol-line-2); border-radius: 20px; background: transparent; }
 .ol-start:hover { border-color: var(--ol-ink); }
 .ol-start-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ol-start); }
+.ol-start.ol-hv { min-height: 32px; padding: 0 12px; font-size: 12px; gap: 6px; }
+body.kbd-hints .ol-start[data-sc] { opacity: 1; } /* the ⌥S hold-hint shows item 1's start */
 .ol-drag-hint { margin: 20px 0 0 56px; font-size: 12px; color: var(--ol-faint); }
 
 /* Offered */
@@ -881,6 +883,12 @@ body { background: var(--ol-bg); color: var(--ol-ink); }
 .lg-open { font-size: 12px; color: var(--ol-faint); }
 .lg-a { width: 72px; font-size: 12px; color: var(--ol-grey-2); padding-top: 2px; }
 .lg-m { width: 60px; text-align: right; font-size: 13px; color: var(--ol-ink-2); font-variant-numeric: tabular-nums; }
+.lg-mk { width: 12px; flex: none; margin-right: -8px; font-size: 12px; color: var(--ol-faint); padding-top: 2px; }
+.lg-block .lg-t { color: var(--ol-ink-2); }
+.lg-block .lg-mk::before { content: ''; display: inline-block; width: 2px; height: 14px; background: var(--ol-line-2); vertical-align: -2px; }
+.lg-m-edit { padding: 0; border: 0; background: transparent; font-family: inherit; cursor: text; text-decoration: underline dashed transparent; text-underline-offset: 4px; }
+.lg-row:hover .lg-m-edit, .lg-m-edit:focus-visible { text-decoration-color: var(--ol-faint); }
+.lg-m-input { box-sizing: border-box; padding: 0 2px; font-family: inherit; border: 0; border-bottom: 1px solid var(--ol-ink-2); background: transparent; outline: none; }
 .lg-acts { position: absolute; right: 70px; top: 6px; display: flex; gap: 8px; align-items: center; padding-left: 12px; background: var(--ol-bg); opacity: 0; transition: opacity .15s; }
 .lg-row:hover .lg-acts, .lg-acts:focus-within, .lg-acts.asking { opacity: 1; }
 
