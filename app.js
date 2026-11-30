@@ -1865,9 +1865,9 @@ const App = (() => {
     } else {
       const cur = GFParse.parseArea(S.field);
       hints = Data.AREAS.map(a => chip(a, cur === a, a)).join('');
-      keyhint = _isLogWhen(S.when) ? _logWhenHint(S.when)
+      keyhint = (_isLogWhen(S.when) ? _logWhenHint(S.when)
         : S.when?.idea ? 'enter → save idea (→ Everything)'
-        : 'enter → save' + (ctx === 'today' ? '   ·   shift+enter → straight onto Today' : '');
+        : 'enter → save' + (ctx === 'today' ? '   ·   shift+enter → straight onto Today' : '')).replace(/^enter/, 'enter / tab');
     }
     box.querySelector('.ol-hints').innerHTML = hints;
     const kh = box.querySelector('.ol-keyhint');
@@ -1910,6 +1910,10 @@ const App = (() => {
         const w = GFParse.parseWhen(S.field, today);
         if (w && w.invalid) { _olFlash(ctx, "didn't catch that — try asap, soonish, idea, block, done 45m, fri, every 2w"); return; }
         S.whenRaw = S.field; S.when = w; S.field = ''; S.step = 2;
+      } else if (S.step === 2) {
+        // Tab past the last step = Enter (2026-11-29). A held Tab (repeat) never saves.
+        if (!e.repeat) _olSave(ctx, false);
+        return;
       }
       _entrySync(ctx);
     } else if (e.key === 'Enter') {

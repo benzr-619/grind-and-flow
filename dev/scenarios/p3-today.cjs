@@ -31,6 +31,17 @@ module.exports = {
     await page.keyboard.press('Enter');
     off = await offered();
     expect(off.includes('Write the plan'), 'saved to offered: ' + off);
+    // Tab past the area step saves like Enter (2026-11-29); a held Tab (repeat) doesn't
+    await page.waitForTimeout(1700); // let the save flash clear
+    await page.keyboard.type('Pay rent'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
+    await page.keyboard.type('h');
+    expect((await page.textContent('#ol-entry-today .ol-keyhint')).startsWith('enter / tab → save'), 'step-3 hint mentions tab');
+    await page.evaluate(() => document.getElementById('ol-input-today').dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', repeat: true, bubbles: true, cancelable: true })));
+    expect(await page.inputValue(inp) === 'h', 'repeat Tab does not save');
+    await page.keyboard.press('Tab'); await page.waitForTimeout(150);
+    off = await offered();
+    expect(off.includes('Pay rent') && await page.evaluate(() => Data.get().tasks.find(t => t.title === 'Pay rent')?.area) === 'Home', 'Tab at the end saved: ' + off);
+    expect(await page.inputValue(inp) === '' && !(await page.$('#ol-entry-today.stepped')), 'bar reset to the title step');
     // shift+enter → Today, with inline shortcuts
     await page.keyboard.type('Call the bank #home by fri');
     await page.keyboard.press('Shift+Enter');
