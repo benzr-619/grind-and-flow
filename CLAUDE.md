@@ -36,7 +36,7 @@ Grind & Flow is a single-user personal to-do app built around **one list** (rebu
 - **Log** — week of finished tasks and focus minutes by area.
 - **Phone** — a bare stopgap: Today, due recurring, capture.
 
-Areas: exactly four — **Research, AMD, EDBA, Home** — one optional area per task. Tags, projects, Inbox, the Kanban board, Week view and Archive view are gone. Installable PWA. **Aesthetic:** minimal — Inter, off-white ground, near-black ink, almost no chrome (Design.md §0); the old planner look survives only inside the Focus overlay.
+Areas: exactly five — **Research, AMD, EDBA, Home, Clinical** (Clinical added 2026-11-30, migration `add_area_clinical`; step-3 letter `c`, `#clinical`, token `--area-clinical`) — one optional area per task. Tags, projects, Inbox, the Kanban board, Week view and Archive view are gone. Installable PWA. **Aesthetic:** minimal — Inter, off-white ground, near-black ink, almost no chrome (Design.md §0); the old planner look survives only inside the Focus overlay.
 
 ---
 
@@ -86,7 +86,7 @@ Tokens in `:root`: `--ol-*` + `--area-*` + `--font-ol` for the app; legacy `--pa
 §0 is the One List North Star; everything after it is legacy (Focus overlay reference).
 
 ### `dev/` — Local checks (not loaded by the app)
-`serve.sh` (serves the repo at `localhost:8765/grind-and-flow/`), `smoke.cjs` + `fake-supabase.js` (headless Playwright boot against an in-memory fake Supabase — no credentials), `scenarios/*.cjs` (per-feature click-throughs), `parse.test.js`.
+`serve.sh` (serves the repo at `localhost:8765/grind-and-flow/`), `smoke.cjs` + `fake-supabase.js` (headless Playwright boot against an in-memory fake Supabase — no credentials), `scenarios/*.cjs` (per-feature click-throughs; `area-clinical.cjs` covers the 5th area), `parse.test.js`.
 
 ---
 
@@ -106,7 +106,7 @@ Tables in use: `tasks`, `archive`, `task_events` — all scoped by `user_id`, RL
 | status | status | see above |
 | todayDate | today_date | date — on Today when `= local today`. No rollover job |
 | todayOrder | today_order | numeric — position on Today |
-| area | area | check `Research`/`AMD`/`EDBA`/`Home`, nullable |
+| area | area | check `Research`/`AMD`/`EDBA`/`Home`/`Clinical`, nullable |
 | urgency | urgency | check `asap`/`soonish`, nullable (blank = no urgency; `norush` retired 2026-11-29) |
 | dueDate | due_date | the soft by-date; for anchored recurring = next due date |
 | scheduledDate | scheduled_date | rolling recurring = next expected date; otherwise unused |

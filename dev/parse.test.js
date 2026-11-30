@@ -113,6 +113,21 @@ eq(P.parseArea('e'), 'EDBA', 'e');
 eq(P.parseArea('h'), 'Home', 'h');
 eq(P.parseArea('HOME'), 'Home', 'case-insensitive');
 eq(P.parseArea('#amd'), 'AMD', '#amd');
+eq(P.parseArea('c'), 'Clinical', 'c');
+eq(P.parseArea('cl'), 'Clinical', 'cl');
+eq(P.parseArea('clin'), 'Clinical', 'clin');
+eq(P.parseArea('Clinical'), 'Clinical', 'clinical');
+eq(P.parseArea('#clinical'), 'Clinical', '#clinical');
+eq(P.parseArea('clinicals'), null, 'longer than clinical');
+eq(P.parseArea('r'), 'Research', 'r still Research');
+eq(P.parseArea('e'), 'EDBA', 'e still EDBA');
+eq(P.parseTitle('see pt follow-up #clinical', T).area, 'Clinical', 'inline #clinical');
+eq(P.parseTitle('see pt follow-up #c', T).area, 'Clinical', 'inline #c');
+// block / done entries take the new area at step 3
+eq(P.parseWhen('block', T).block, true, 'block → step 2');
+eq(P.parseArea('c'), 'Clinical', 'block → c');
+eq(P.parseWhen('done 45m', T).seconds, 2700, 'done 45m → step 2');
+eq(P.parseArea('clinical'), 'Clinical', 'done 45m → clinical');
 eq(P.parseArea('x'), null, 'no match');
 eq(P.parseArea(''), null, 'empty');
 

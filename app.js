@@ -1943,7 +1943,7 @@ const App = (() => {
     let area = pt.area;
     if (S.step === 2 && S.field.trim()) {
       area = GFParse.parseArea(S.field);
-      if (!area) { _olFlash(ctx, 'area: r, a, e or h'); return null; }
+      if (!area) { _olFlash(ctx, 'area: r, a, e, h or c'); return null; }
     }
     return { pt, when, area };
   }
@@ -2217,7 +2217,7 @@ const App = (() => {
   }
 
   const _EV_GROUPS = {
-    area:    ['Research', 'AMD', 'EDBA', 'Home', 'No area', 'Ideas'],
+    area:    ['Research', 'AMD', 'EDBA', 'Home', 'Clinical', 'No area', 'Ideas'],
     urgency: ['Now', 'Soonish', 'Whenever', 'Later', 'Ideas'],
     entered: ['This week', 'This month', 'Last 3 months', 'Older', 'Ideas'],
   };
@@ -2228,7 +2228,7 @@ const App = (() => {
     const age = t.dateAdded ? _olDaysBetween(t.dateAdded, today) : 999;
     return age <= 7 ? 'This week' : age <= 30 ? 'This month' : age <= 90 ? 'Last 3 months' : 'Older';
   }
-  const _AREA_VAR = { Research: '--area-research', AMD: '--area-amd', EDBA: '--area-edba', Home: '--area-home' };
+  const _AREA_VAR = { Research: '--area-research', AMD: '--area-amd', EDBA: '--area-edba', Home: '--area-home', Clinical: '--area-clinical' };
 
   function _renderEverything() {
     const modes = [['area', 'area'], ['urgency', 'urgency'], ['entered', 'date entered']];
@@ -2548,7 +2548,7 @@ const App = (() => {
     ['every mon thu · every 15th', 'repeat on fixed days'],
     ['every 2nd and 4th mon · every last fri', 'repeat on certain weeks of the month'],
     ['idea (i) · idea: …', 'an idea → Everything'],
-    ['#amd · #r', 'area inline (step 3: r, a, e, h)'],
+    ['#amd · #r', 'area inline (step 3: r, a, e, h, c)'],
     ['block', 'start a time block now, in flow — logged when it ends, never a task'],
     ['block 45m · block 1h30', 'log a block you already did, today'],
     ['done · done 1h', 'log a finished task straight to the Log, today'],

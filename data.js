@@ -278,7 +278,7 @@ const Data = (() => {
   // yesterday's items simply stop matching todayList().
   // ─────────────────────────────────────────────
 
-  const AREAS = ['Research', 'AMD', 'EDBA', 'Home'];
+  const AREAS = ['Research', 'AMD', 'EDBA', 'Home', 'Clinical'];
 
   // Local-time YYYY-MM-DD (toISOString would give the UTC date — wrong in the evening).
   function localToday(d) {

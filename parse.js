@@ -16,7 +16,7 @@
 //   parseTitle('#amd fix x asap') → { title:'fix x', area:'AMD', when:{…} }
 
 (function (root) {
-  const AREAS = ['Research', 'AMD', 'EDBA', 'Home'];
+  const AREAS = ['Research', 'AMD', 'EDBA', 'Home', 'Clinical'];
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
   const DOWS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']; // 0 = Mon … 6 = Sun
   const DOW_FULL = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];

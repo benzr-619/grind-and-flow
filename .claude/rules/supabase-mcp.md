@@ -58,3 +58,7 @@ All four app tables exist in the `public` schema with RLS enabled:
 
 ## Time blocks / done-logging (2026-11-29) — no migration
 - Log-only entries live in `archive` (one row, `archived_at` = the day) + one `task_events` `done` row carrying `seconds`/`minutes`. Blocks are `archive.type = 'block'` (`original_status 'block'`, ids `b…`); event `meta` `{block:true, flow|logged:true}`. Done entries are normal `standalone` archive rows with event `meta.logged = true`. When querying finished work, filter `type <> 'block'` if you want tasks only (and `type <> 'project'` as before).
+
+## Clinical area migration (2026-11-30)
+- Migration `add_area_clinical`: `tasks_area_check` dropped and re-added as `area is null or area in ('Research','AMD','EDBA','Home','Clinical')`. `archive.area` has **no** check constraint (any text) — left alone. No data changes.
+- Adding another area later: this constraint + `AREAS` in `data.js` and `parse.js` + `_EV_GROUPS.area` / `_AREA_VAR` in `app.js` + a `--area-*` token in `style.css`. Everything else (entry-bar chips, detail popover, phone chips, Log totals) reads `Data.AREAS`. Keep each area's first letter unique (step 3 matches by prefix).
