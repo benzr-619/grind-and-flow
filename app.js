@@ -1263,7 +1263,7 @@ const App = (() => {
   // ═══ Phone stopgap (Prompt 8) — deliberately bare; full phone design is future work ═══
   // Numbered Today (tap circle or swipe right to complete, with undo), due recurring
   // tasks, and a one-line capture pinned at the bottom with tap chips
-  // (asap / date… / whenever | areas). No Everything, Log or Focus on the phone.
+  // (asap / date… / soonish / idea | areas). No Everything, Log or Focus on the phone.
   const _ph = { when: null, dueDate: '', area: null };
   let _phSwipe = null;
   let _phUndo = null;
@@ -1312,7 +1312,7 @@ const App = (() => {
     el.innerHTML =
       c('asap', _ph.when === 'asap', "App._phWhen('asap')") +
       c(_ph.when === 'date' && _ph.dueDate ? 'by ' + _fmtDate(_ph.dueDate) : 'date…', _ph.when === 'date', "App._phWhen('date')") +
-      c('whenever', _ph.when === 'norush', "App._phWhen('norush')") +
+      c('soonish', _ph.when === 'soonish', "App._phWhen('soonish')") +
       c('idea', _ph.when === 'idea', "App._phWhen('idea')") +
       '<span class="ph-sep" aria-hidden="true"></span>' +
       Data.AREAS.map(a => c(a, _ph.area === a, `App._phArea('${a}')`)).join('');
@@ -1339,7 +1339,7 @@ const App = (() => {
     Data.addTask({
       title: GFParse.normalizeCase(pt.title), isIdea, source: 'phone',
       area: _ph.area || pt.area,
-      urgency: isIdea ? null : _ph.when === 'asap' ? 'asap' : _ph.when === 'norush' ? 'norush' : (w.urgency || null),
+      urgency: isIdea ? null : _ph.when === 'asap' ? 'asap' : _ph.when === 'soonish' ? 'soonish' : (w.urgency || null),
       dueDate: isIdea ? '' : _ph.when === 'date' ? _ph.dueDate : (w.dueDate || ''),
       recur: isIdea ? null : w.recur || null,
     });
@@ -1417,7 +1417,7 @@ const App = (() => {
     recentToday: 30,   // was on Today in the last 3 days and not done
     recentAdd: 15,     // added in the last 3 days
     agePerWeek: 1, ageMax: 10,
-    norush: -20,
+    soonish: 20,       // urgency 'soonish' (asap → soonish → blank)
   };
 
   function _emptyEntry() { return { step: 0, title: '', when: null, whenRaw: '', field: '' }; }
@@ -1472,6 +1472,7 @@ const App = (() => {
     const W = RANK_WEIGHTS;
     const reasons = []; // [points, text, hot, key]
     if (t.urgency === 'asap') reasons.push([W.asap, 'asap', true, 'asap']);
+    if (t.urgency === 'soonish') reasons.push([W.soonish, 'soonish', false, 'soonish']);
     if (t.dueDate) {
       const d = _olDaysBetween(today, t.dueDate);
       if (d < 0) reasons.push([W.overdue, `overdue · was ${_fmtDate(t.dueDate)}`, true, 'overdue']);
@@ -1488,10 +1489,9 @@ const App = (() => {
     reasons.forEach(r => { parts[r[3]] = r[0]; });
     const agePts = Math.min(W.ageMax, Math.floor(age / 7) * W.agePerWeek);
     if (agePts) parts.age = agePts;
-    if (t.urgency === 'norush') parts.norush = W.norush;
     const score = Object.values(parts).reduce((s, v) => s + v, 0);
     const best = reasons.sort((a, b) => b[0] - a[0])[0];
-    const why = best ? best[1] : t.urgency === 'norush' ? 'whenever' : _olAddedLabel(t.dateAdded);
+    const why = best ? best[1] : _olAddedLabel(t.dateAdded);
     return { score, why, hot: best ? best[2] : false, parts };
   }
 
@@ -1565,8 +1565,8 @@ const App = (() => {
     if (t.status === 'recurring') parts.push(_olRecurWhen(t));
     else {
       if (t.urgency === 'asap') parts.push('asap');
+      if (t.urgency === 'soonish') parts.push('soonish');
       if (t.dueDate) parts.push(t.dueDate < Data.localToday() ? `overdue · was ${_fmtDate(t.dueDate)}` : `by ${_fmtDate(t.dueDate)}`);
-      if (t.urgency === 'norush') parts.push('whenever');
     }
     return parts.join(' · ');
   }
@@ -1764,9 +1764,9 @@ const App = (() => {
   // ── Entry bar (shared by Today + Everything) ──
   // title → Tab → priority/date → Tab → area. Enter saves at any step (→ Offered /
   // Everything); Shift+Enter → straight onto Today. Backspace on an empty field steps
-  // back; Esc clears. Parsing lives in parse.js (GFParse). Step 2 takes asap · whenever ·
+  // back; Esc clears. Parsing lives in parse.js (GFParse). Step 2 takes asap · soonish ·
   // idea · a date — idea (i / idea, or the `idea:` title prefix) wins over urgency/date.
-  const _OL_WHEN_HINTS = ['asap', 'whenever', 'idea', 'fri', 'dec 4', 'every 2w'];
+  const _OL_WHEN_HINTS = ['asap', 'soonish', 'idea', 'every 2w', 'in 3d'];
 
   function _entryBarHtml(ctx) {
     return `<div class="ol-entry ol-entry-${ctx}" id="ol-entry-${ctx}">
@@ -1816,7 +1816,7 @@ const App = (() => {
         return chip(h, on, h);
       }).join('');
       if (cur && !cur.invalid && !_OL_WHEN_HINTS.some(h => GFParse.parseWhen(h, today)?.label === cur.label)) hints += `<span class="ol-chip on static">${esc(cur.label)}</span>`;
-      keyhint = cur && cur.invalid ? 'try asap, whenever, idea, fri, dec 4, every 2w' : 'tab → area   ·   enter → save';
+      keyhint = cur && cur.invalid ? 'try asap, soonish, idea, fri, dec 4, every 2w' : 'tab → area   ·   enter → save';
     } else {
       const cur = GFParse.parseArea(S.field);
       hints = Data.AREAS.map(a => chip(a, cur === a, a)).join('');
@@ -1862,7 +1862,7 @@ const App = (() => {
       if (S.step === 0 && S.field.trim()) { S.title = S.field.trim(); S.field = ''; S.step = 1; }
       else if (S.step === 1) {
         const w = GFParse.parseWhen(S.field, today);
-        if (w && w.invalid) { _olFlash(ctx, "didn't catch that — try asap, whenever, idea, fri, dec 4, every 2w"); return; }
+        if (w && w.invalid) { _olFlash(ctx, "didn't catch that — try asap, soonish, idea, fri, dec 4, every 2w"); return; }
         S.whenRaw = S.field; S.when = w; S.field = ''; S.step = 2;
       }
       _entrySync(ctx);
@@ -2058,28 +2058,26 @@ const App = (() => {
     return Data.get().tasks.filter(t => t.status === 'open' || t.status === 'idea' || t.status === 'recurring');
   }
 
-  // Urgency bucket by days from today to the task's date (overdue = Now).
-  //   one-off (dueDate): asap or ≤1d → Now · 2–4d Soon · 5–7d Whenever · 8d+ Later;
-  //     undated non-asap (norush or unset) → Whenever.
-  //   recurring (anchored dueDate / rolling scheduledDate): ≤0d Now · 1–3d Soon · 4d+ Later;
-  //     no date yet (rolling never completed) → Whenever.
+  // Urgency bucket (2026-11-29) by days from today to the task's date (overdue = Now):
+  //   Now      — asap (any date), or dated ≤1d / overdue
+  //   Soonish  — urgency soonish (undated), or dated 2–7d
+  //   Whenever — undated, no urgency
+  //   Later    — dated 8d+
+  // Recurring uses the same date rules (anchored dueDate / rolling scheduledDate); a
+  // rolling task with no date yet → Whenever.
   function _evUrgency(t, today) {
     if (t.status === 'idea') return 'Ideas';
-    if (t.status === 'recurring') {
-      const ds = t.recurrence === 'anchored' ? t.dueDate : t.scheduledDate;
-      if (!ds) return 'Whenever';
-      const n = _olDaysBetween(today, ds);
-      return n <= 0 ? 'Now' : n <= 3 ? 'Soon' : 'Later';
-    }
-    if (t.urgency === 'asap') return 'Now';
-    if (!t.dueDate) return 'Whenever';
-    const n = _olDaysBetween(today, t.dueDate);
-    return n <= 1 ? 'Now' : n <= 4 ? 'Soon' : n <= 7 ? 'Whenever' : 'Later';
+    const rec = t.status === 'recurring';
+    if (!rec && t.urgency === 'asap') return 'Now';
+    const ds = rec ? (t.recurrence === 'anchored' ? t.dueDate : t.scheduledDate) : t.dueDate;
+    if (!ds) return !rec && t.urgency === 'soonish' ? 'Soonish' : 'Whenever';
+    const n = _olDaysBetween(today, ds);
+    return n <= 1 ? 'Now' : n <= 7 ? 'Soonish' : 'Later';
   }
 
   const _EV_GROUPS = {
     area:    ['Research', 'AMD', 'EDBA', 'Home', 'No area', 'Ideas'],
-    urgency: ['Now', 'Soon', 'Whenever', 'Later', 'Ideas'],
+    urgency: ['Now', 'Soonish', 'Whenever', 'Later', 'Ideas'],
     entered: ['This week', 'This month', 'Last 3 months', 'Older', 'Ideas'],
   };
   function _evGroupOf(t, today) {
@@ -2235,7 +2233,7 @@ const App = (() => {
       const areaVar = t.area && _AREA_VAR[t.area] ? `var(${_AREA_VAR[t.area]})` : 'var(--ol-faint)';
       const dot = isToday ? 'ev-dot today' : isIdea ? 'ev-dot idea' : 'ev-dot';
       const h = _hashStr(t.id);
-      el.className = `ev-it${isToday ? ' on-today' : ''}${isIdea ? ' is-idea' : ''}${t.urgency === 'norush' ? ' is-norush' : ''}${t.id === _evHighlightId ? ' hilite' : ''}`;
+      el.className = `ev-it${isToday ? ' on-today' : ''}${isIdea ? ' is-idea' : ''}${t.id === _evHighlightId ? ' hilite' : ''}`;
       el.innerHTML = `<button class="ev-drift" style="animation-delay:-${h % 9}s;max-width:${Math.round(p.w)}px" onclick="event.stopPropagation();App.olOpenDetail('${t.id}', this)" title="${esc(t.title)}">
           <span class="${dot}" style="${isToday || isIdea ? '' : `background:${areaVar}`}" aria-hidden="true"></span>
           <span class="ev-title">${t.status === 'recurring' ? '↻ ' : ''}${esc(t.title)}</span>
@@ -2307,8 +2305,8 @@ const App = (() => {
     const chip = (label, on, call) => `<button type="button" class="ol-chip${on ? ' on' : ''}" onclick="${call}">${label}</button>`;
     const urg = isRec ? '' : `<div class="od-row"><span class="od-lab">priority</span><div class="od-chips">
         ${chip('asap', t.urgency === 'asap', `App._odSet('${t.id}','urgency','asap')`)}
-        ${chip('normal', !t.urgency, `App._odSet('${t.id}','urgency','')`)}
-        ${chip('whenever', t.urgency === 'norush', `App._odSet('${t.id}','urgency','norush')`)}
+        ${chip('soonish', t.urgency === 'soonish', `App._odSet('${t.id}','urgency','soonish')`)}
+        ${chip('none', !t.urgency, `App._odSet('${t.id}','urgency','')`)}
       </div></div>
       <div class="od-row"><label class="od-lab" for="od-due">due</label>
         <input id="od-due" type="date" class="od-date" value="${t.dueDate || ''}" onchange="App._odSet('${t.id}','dueDate',this.value)" />
@@ -2401,6 +2399,16 @@ const App = (() => {
     { scope: 'focus',   keys: ['alt+KeyF'],  action: 'float',      label: 'Raise the focus window (reopen it if closed)', pip: true },
   ];
   const _HELP_KEY = SHORTCUTS.find(s => s.action === 'help').keys[0];
+  // Entry-bar syntax for the cheat sheet: [what you type, what it does].
+  const _ENTRY_SYNTAX = [
+    ['asap · soonish (s)', 'priority (step 2, or trailing in the title)'],
+    ['fri · dec 4 · 12/4 · in 3d · tomorrow', 'a by-date (step 2, or "by …" in the title)'],
+    ['every 5d · every 2w · every month', 'repeat, counted from when it\'s done'],
+    ['every mon thu · every 15th', 'repeat on fixed days'],
+    ['every 2nd and 4th mon · every last fri', 'repeat on certain weeks of the month'],
+    ['idea (i) · idea: …', 'an idea → Everything'],
+    ['#amd · #r', 'area inline (step 3: r, a, e, h)'],
+  ];
   const _IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   let _shortcutsOpen = false;
   let _shortcutsReturnFocus = null; // the element to give focus back to when the sheet closes
@@ -2565,7 +2573,9 @@ const App = (() => {
         ${rows(['global'])}
         <p class="ks-sub">In Focus</p>
         ${rows(['focus'])}
-        <p class="ks-foot">${_IS_MAC ? '⌥' : 'Alt'} shortcuts work while you're typing. In the entry bar: Tab steps · Enter saves · Shift+Enter → Today · Esc clears.</p>
+        <p class="ks-sub">Entry bar</p>
+        ${_ENTRY_SYNTAX.map(([k, v]) => `<div class="ks-row"><span class="ks-keys ks-syn">${esc(k)}</span><span class="ks-label">${esc(v)}</span></div>`).join('')}
+        <p class="ks-foot">${_IS_MAC ? '⌥' : 'Alt'} shortcuts work while you're typing. In the entry bar: Tab steps (title → priority/date → area) · Enter saves · Shift+Enter → Today · Esc clears.</p>
       </div>`;
     el.addEventListener('mousedown', ev => { if (ev.target === el) toggleShortcuts(false); });
     document.body.appendChild(el);

@@ -1,6 +1,6 @@
 // Idea via the entry bar's priority/date step: title → Tab → "i" → Tab → area → Enter.
 // Desktop: Tab flow, idea chip, idea wins over `idea:` + date, Shift+Enter → Everything not Today.
-// --mobile: the phone's "idea" chip (mutually exclusive with asap/date/whenever).
+// --mobile: the phone's "idea" chip (mutually exclusive with asap/date/soonish).
 const UID = '00000000-0000-0000-0000-000000000001';
 module.exports = {
   seed: () => ({ tasks: [{ id: 'i0', type: 'standalone', title: 'Residents stats series', status: 'idea', tags: [], user_id: UID, date_added: '2026-11-01' }] }),
@@ -17,6 +17,14 @@ module.exports = {
       const t = await find('Podcast on triage for EMS'); // normalizeCase on the phone too
       expect(t && t.status === 'idea' && t.area === 'EDBA' && t.source === 'phone' && !t.urgency && !t.dueDate, 'phone idea saved: ' + JSON.stringify(t));
       expect((await page.textContent('.ph-toast')).includes('Everything'), 'toast says Everything');
+      // soonish chip replaces whenever (2026-11-29)
+      const chips = await page.$$eval('.ph-chip', e => e.map(x => x.textContent));
+      expect(chips.includes('soonish') && !chips.includes('whenever'), 'phone chips: ' + chips);
+      await page.fill('#ph-input', 'draft poster abstract');
+      await page.click('.ph-chip >> text=soonish');
+      await page.click('.ph-save');
+      const s2 = await find('Draft poster abstract');
+      expect(s2 && s2.urgency === 'soonish' && s2.status === 'open', 'phone soonish saved: ' + JSON.stringify(s2 && s2.urgency));
       console.log('  idea (phone) assertions passed');
       return;
     }

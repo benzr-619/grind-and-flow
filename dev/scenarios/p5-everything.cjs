@@ -10,7 +10,7 @@ module.exports = {
     const tasks = [];
     for (let i = 0; i < 56; i++) {
       tasks.push({ id: 'x' + i, type: 'standalone', title: `${WORDS[i % 10]} ${OBJ[(i * 7) % 10]} ${i}`, status: i % 11 === 0 ? 'idea' : 'open',
-        area: AREAS[i % 5], urgency: i % 9 === 0 ? 'asap' : i % 13 === 0 ? 'norush' : null, date_added: ago(i * 3), tags: [], user_id: UID,
+        area: AREAS[i % 5], urgency: i % 9 === 0 ? 'asap' : i % 13 === 0 ? 'soonish' : null, date_added: ago(i * 3), tags: [], user_id: UID,
         today_date: i < 3 ? ymd(new Date()) : null, today_order: i < 3 ? i + 1 : null });
     }
     tasks.push({ id: 'r1', type: 'standalone', title: 'Clean cat fountain', status: 'recurring', recurrence: 'rolling', recurrence_interval_n: 5, recurrence_interval_unit: 'days', scheduled_date: ago(-2), area: 'Home', tags: [], user_id: UID, date_added: ago(10) });

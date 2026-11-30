@@ -11,7 +11,7 @@ module.exports = {
       T('o1', 'Urgent reply', { urgency: 'asap', area: 'AMD' }),
       T('o2', 'Grant budget', { due_date: daysAgo(-3), area: 'Research' }),
       T('o3', 'Plain thing', {}),
-      T('o4', 'Someday closet', { urgency: 'norush' }),
+      T('o4', 'Someday closet', { urgency: 'soonish' }),
       T('r1', 'Clean fountain', { status: 'recurring', recurrence: 'rolling', recurrence_interval_n: 5, recurrence_interval_unit: 'days', scheduled_date: today }),
       // leftovers on the most recent prior Today (2 days ago) + an older one that must be ignored
       T('y1', 'Left one', { today_date: daysAgo(2), today_order: 1 }),
@@ -49,7 +49,7 @@ module.exports = {
     }
     const o1 = off.find(x => x.taskId === 'o1').meta;
     expect(o1.parts.asap === 50 && o1.parts.age === 2, 'o1 parts: ' + JSON.stringify(o1.parts));
-    expect(off.find(x => x.taskId === 'o4').meta.parts.norush === -20, 'norush part');
+    expect(off.find(x => x.taskId === 'o4').meta.parts.soonish === 20, 'soonish part');
     // still once per task per day across re-renders
     await page.evaluate(() => App.olGo('everything')); await page.waitForTimeout(300);
     await page.evaluate(() => App.olGo('today')); await page.waitForTimeout(300);

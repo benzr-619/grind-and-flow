@@ -348,7 +348,7 @@ const Data = (() => {
       recurrenceLastCompletedAt: null, recurrenceAlternate: null,
       todayDate: '', todayOrder: null,
       area: AREAS.includes(area) ? area : null,
-      urgency: urgency === 'asap' || urgency === 'norush' ? urgency : null,
+      urgency: urgency === 'asap' || urgency === 'soonish' ? urgency : null,
       purpose: null, effort: null, source: source || 'app', meta: null,
     };
     if (recur) Object.assign(task, recur, { recurrenceSeriesId: id });

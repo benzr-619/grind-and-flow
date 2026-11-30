@@ -51,3 +51,7 @@ All four app tables exist in the `public` schema with RLS enabled:
 
 - `archive.blocked`, `archive.tags`, and `archive.subtasks` are stored as `text` (not `boolean`/`jsonb`) — inconsistent with the `projects` and `tasks` tables. Keep this in mind if querying or inserting archive rows directly.
 - All RLS policies scope rows by `auth.uid() = user_id`. MCP `execute_sql` runs as the service role and bypasses RLS — be careful with destructive queries.
+
+## Urgency soonish migration (2026-11-29)
+- Migration `urgency_soonish`: `tasks_urgency_check` dropped and re-added as `urgency is null or urgency in ('asap','soonish')` — `norush` is no longer allowed. Data: Review Tristen’s manuscript, Poster Plan, COVID Manuscript → `soonish`; every other `norush` (Oncology Warm Line) → null. Leadership Study Invites was already archived that day, so it was left alone. `archive` has no urgency column.
+- Gotcha: titles can contain a curly apostrophe (’) — match rows by id, not title.

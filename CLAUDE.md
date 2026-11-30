@@ -6,6 +6,7 @@ New area-specific detail is appended directly to a targeted `.claude/rules/<area
 
 **After every session where a bug was fixed, a schema fact was discovered, or a gotcha was identified: update the relevant `.claude/rules/<area>.md` file immediately — do not wait to be asked.** If no rules file fits, create a new one under `.claude/rules/`. This is mandatory, not optional.
 
+- [Urgency model](./.claude/rules/one-list.md#urgency-model-asap--soonish--blank-2026-11-29) — asap → soonish → blank (null); `norush` / whenever retired 2026-11-29; Everything buckets Now · Soonish · Whenever · Later · Ideas.
 - [One List](./.claude/rules/one-list.md) — the desktop app: `_renderOL()` (`olView` today / everything / log); Today + Offered ranking (`RANK_WEIGHTS`), Tab-flow entry bar (`parse.js` / `GFParse`), duplicate hint, Everything clusters + inline detail popover, Log.
 - [Capture capitalization](./.claude/rules/one-list.md#entry-bar-_entrybarhtmlctx-ctx--today--everything) — `GFParse.normalizeCase` (sentence case + `CASE_WORDS` acronyms/names, add-only) on new titles in `_olSave` / `_phSave`; never on detail edits.
 - [Keyboard shortcuts](./.claude/rules/one-list.md#keyboard-shortcuts-2026-11-26--desktop-only) — the `SHORTCUTS` map in app.js, matched on `e.code`: ⌥T ⌥E ⌥L · ⌥S · ⌥/ (work while the entry bar has focus) · ⌥⇧S (start in flow) · Focus: Space, Esc, ⌥Enter (Done), ⌥W (flow), ⌥F (raise the pop-out); ⌥ focus combos also work from Today during a pop-out session; one document keydown listener from `init()`; hold ⌥ ~400ms → faint key hints on `[data-sc]` controls.
@@ -28,7 +29,7 @@ Grind & Flow is a single-user personal to-do app built around **one list** (rebu
 
 - **Today** (desktop home) — a numbered list you build each morning, drag to reorder, start item 1 into Focus.
 - **Offered** — a ranked column beside Today (due recurring tasks pinned on top, then transparent points); "I'm set ✓" puts it away for the day.
-- **Entry bar** — one line: title → Tab → priority/date (or idea) → Tab → area. `every …` makes a recurring task; `idea` / `i` in step 2 or an `idea:` prefix makes an idea.
+- **Entry bar** — one line: title → Tab → priority (asap / soonish) / date (or idea) → Tab → area. `every …` makes a recurring task; `idea` / `i` in step 2 or an `idea:` prefix makes an idea.
 - **Everything** — "zoom out": every open task, recurring task and idea floating in clusters by area / urgency / date entered.
 - **Focus** — the breathing-orb timer in a small always-on-top pop-out window (full-screen overlay as the fallback); flow mode for no-break stretches.
 - **Log** — week of finished tasks and focus minutes by area.
@@ -105,7 +106,7 @@ Tables in use: `tasks`, `archive`, `task_events` — all scoped by `user_id`, RL
 | todayDate | today_date | date — on Today when `= local today`. No rollover job |
 | todayOrder | today_order | numeric — position on Today |
 | area | area | check `Research`/`AMD`/`EDBA`/`Home`, nullable |
-| urgency | urgency | check `asap`/`norush`, nullable |
+| urgency | urgency | check `asap`/`soonish`, nullable (blank = no urgency; `norush` retired 2026-11-29) |
 | dueDate | due_date | the soft by-date; for anchored recurring = next due date |
 | scheduledDate | scheduled_date | rolling recurring = next expected date; otherwise unused |
 | notes | notes | |
@@ -160,9 +161,9 @@ None. (The old `gf-completion-dates` key is no longer used.) All user state live
 
 ### Complete and working (2026-11-25, One List)
 - **Today** — date header with *zoom out* / *log* / sign-out; entry bar; numbered drag-reorder list; hover *not today →* + done circle; *start* on item 1; quiet divider after item 10.
-- **Offered** — due/overdue recurring pinned (✓ to check off, + to pull); points ranking (`RANK_WEIGHTS`: asap +50; by-date overdue +60 / ≤2d +40 / ≤7d +25 / later +10; on Today in last 3 days +30; added in last 3 days +15; age +1/week max +10; whenever (`norush`) −20); ~12 shown with "+ n more"; one reason per row; *I'm set ✓* hides it for the day.
-- **Entry bar** — Tab flow, Enter → Offered/Everything, Shift+Enter → Today, Backspace steps back, Esc clears; step 2 takes asap / whenever (`w`; stored `norush`) / idea (`i`) / a date — idea wins and goes to Everything (also on Shift+Enter); inline shortcuts (`#amd asap`, `by fri`, `idea:`); `every 5d|2w|month` (rolling) / `every mon|15th|2nd and 4th mon|last fri` (anchored); duplicate hint (keep both / open existing).
-- **Everything** — zoom-out transition; clusters by area / urgency (Now · Soon · Whenever · Later · Ideas, by days to the date) / date entered with glide; drift; solid dot = on Today, hollow = idea; legible at ~60 items (row/sub-column layout search); inline detail popover (title, priority, due, area, notes, add to / take off Today, make a task, delete; recurring → ↻ cadence + edit recurrence).
+- **Offered** — due/overdue recurring pinned (✓ to check off, + to pull); points ranking (`RANK_WEIGHTS`: asap +50; by-date overdue +60 / ≤2d +40 / ≤7d +25 / later +10; on Today in last 3 days +30; added in last 3 days +15; age +1/week max +10; soonish +20); ~12 shown with "+ n more"; one reason per row; *I'm set ✓* hides it for the day.
+- **Entry bar** — Tab flow, Enter → Offered/Everything, Shift+Enter → Today, Backspace steps back, Esc clears; step 2 takes asap / soonish (`s`) / idea (`i`) / a date — idea wins and goes to Everything (also on Shift+Enter); inline shortcuts (`#amd asap`, `by fri`, `idea:`); `every 5d|2w|month` (rolling) / `every mon|15th|2nd and 4th mon|last fri` (anchored); duplicate hint (keep both / open existing).
+- **Everything** — zoom-out transition; clusters by area / urgency (Now · Soonish · Whenever · Later · Ideas, by days to the date) / date entered with glide; drift; solid dot = on Today, hollow = idea; legible at ~60 items (row/sub-column layout search); inline detail popover (title, priority, due, area, notes, add to / take off Today, make a task, delete; recurring → ↻ cadence + edit recurrence).
 - **Focus** (reworked 2026-11-27) — pop-out (Document PiP) by default, opened inside the start click/keypress; full-screen overlay fallback; Today stays usable with an "in focus: title · clock" line; closing the window = Back to Today; Done closes it and flashes "✓ title · Nm" (no start-next); flow mode (⌥W, ⌥⇧S); work time tracked in seconds, including waiting at a work→break boundary; Skip at that boundary skips the break; `started`/`done` events with seconds + minutes (+ `meta.flow`).
 - **Recurring** — rolling + anchored, spawn on completion (anchored confirm prompt), backdated completion, alternating pairs; edited via the recurring modal.
 - **Log** — week picker, week total, totals by area, days → finished tasks → minutes (events, falling back to `time_spent`), quiet restore/delete.

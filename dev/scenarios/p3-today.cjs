@@ -7,7 +7,7 @@ module.exports = {
     T('t1', 'Old thing', {}),
     T('t2', 'Urgent reply', { urgency: 'asap', area: 'AMD' }),
     T('t3', 'Grant budget', { due_date: daysAgo(-3), area: 'Research' }),
-    T('t4', 'Someday closet', { urgency: 'norush', area: 'Home' }),
+    T('t4', 'Someday closet', { area: 'Home' }),
     T('t5', 'Clean fountain', { status: 'recurring', recurrence: 'rolling', recurrence_interval_n: 5, recurrence_interval_unit: 'days', scheduled_date: today, area: 'Home' }),
     T('t6', 'Was on today', { today_date: daysAgo(1), today_order: 1 }),
   ] }),
@@ -17,7 +17,7 @@ module.exports = {
     let off = await offered();
     expect(off[0] === 'Clean fountain', 'recurring pinned first: ' + off);
     expect(off[1] === 'Urgent reply', 'asap next: ' + off);
-    expect(off[off.length - 1] === 'Someday closet', 'norush last: ' + off);
+    expect(off[off.length - 1] === 'Someday closet', 'plain tie, id order last: ' + off);
     const why = await page.$$eval('.ol-off-why', els => els.map(e => e.textContent));
     expect(why.some(w => w.includes('on Today yesterday')), 'carry-over reason: ' + why);
     // entry: title → tab → asap → tab → a → enter
