@@ -216,6 +216,44 @@ eq(C('x'), 'X', 'one character');
 eq(C('A'), 'A', 'one capital (not caps lock)');
 eq(C('OK'), 'Ok', 'two capitals = caps lock');
 
+// ── quick (size flag, 2026-12-01) ──
+eq(P.parseWhen('quick', T), { quick: true, label: 'quick' }, 'quick');
+eq(P.parseWhen('q', T), { quick: true, label: 'quick' }, 'q → quick');
+eq(P.parseWhen('Q', T).quick, true, 'Q case-insensitive');
+eq(P.parseWhen('asap quick', T), { urgency: 'asap', label: 'asap · quick', quick: true }, 'asap quick stacks');
+eq(P.parseWhen('quick asap', T).urgency, 'asap', 'either order');
+eq(P.parseWhen('quick soonish', T), { urgency: 'soonish', label: 'soonish · quick', quick: true }, 'quick soonish');
+eq(P.parseWhen('q s', T).urgency, 'soonish', 'q s');
+eq(P.parseWhen('q fri', T), { dueDate: '2026-11-27', label: 'by Nov 27 · quick', quick: true }, 'q fri');
+eq(P.parseWhen('dec 4 q', T).dueDate, '2026-12-04', 'date then q');
+eq(P.parseWhen('every 2w quick', T).recur.recurrenceIntervalUnit, 'weeks', 'every 2w quick: still recurring');
+eq(P.parseWhen('every 2w quick', T).quick, true, 'every 2w quick: quick');
+eq(P.parseWhen('q every 2nd and 4th mon', T).recur.recurrenceNth, [2, 4], 'q + nth weekday');
+eq(P.parseWhen('idea q', T), { idea: true, label: 'idea' }, 'idea drops quick');
+eq(P.parseWhen('block q', T).quick, undefined, 'block ignores quick');
+eq(P.parseWhen('quick xyz', T).invalid, true, 'quick + junk → invalid');
+eq(P.parseWhen('qq', T).invalid, true, 'qq is not quick');
+eq(P.parseWhen('quickly', T).invalid, true, 'quickly is not quick');
+eq(P.parseDate('q', T), null, 'q is not a date');
+eq(P.parseDate('qu', T), null, 'qu is not a date');
+eq(P.parseArea('q'), null, 'q is not an area');
+eq(P.parseWhen('asap', T).quick, undefined, 'plain asap has no quick');
+const PT = s2 => P.parseTitle(s2, T);
+eq(PT('renew permit quick').title, 'renew permit', 'trailing quick stripped');
+eq(PT('renew permit quick').quick, true, 'trailing quick');
+eq(PT('renew permit asap quick').when.urgency, 'asap', 'asap quick in title');
+eq(PT('renew permit asap quick').quick, true, 'asap quick in title: quick');
+eq(PT('renew permit quick asap').title, 'renew permit', 'quick asap in title');
+eq(PT('call mo quick by fri').quick, true, 'quick before by …');
+eq(PT('call mo quick by fri').title, 'call mo', 'quick before by … title');
+eq(PT('water plants quick every 2w').quick, true, 'quick before every …');
+eq(PT('fix x quick asap #amd').area, 'AMD', 'quick + asap + #area');
+eq(!!PT('quickly reply').quick, false, 'quickly is a word');
+eq(PT('quick').title, 'quick', 'never strip to nothing');
+eq(!!PT('quick').quick, false, 'bare quick title is not quick');
+eq(!!PT('plan b q').quick, false, 'trailing q stays in the title');
+eq(PT('idea: thing quick').isIdea, true, 'idea: + quick parses (caller drops quick)');
+
 // ── closeMatch (duplicate hint) ──
 const pool = [{ id: '1', title: 'Reply to cardiology about LifeNet' }, { id: '2', title: 'Order soil for the fiddle leaf' }];
 eq(P.closeMatch('reply to cardiology', pool)?.id, '1', 'substring match');

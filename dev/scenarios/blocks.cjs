@@ -40,7 +40,7 @@ module.exports = {
     // ── A. chips + past entries ──
     await page.click(bar); await page.keyboard.type('Wrote discharge note'); await page.keyboard.press('Tab');
     const chips = await page.$$eval('#ol-entry-today .ol-hints .ol-chip', e => e.map(x => x.textContent));
-    expect(JSON.stringify(chips) === JSON.stringify(['asap', 'soonish', 'idea', 'block', 'done 45m', 'every 2w', 'in 3d']), 'step-2 chips: ' + chips);
+    expect(JSON.stringify(chips) === JSON.stringify(['asap', 'soonish', 'quick', 'idea', 'block', 'done 45m', 'every 2w', 'in 3d']), 'step-2 chips: ' + chips);
     await page.click('#ol-entry-today .ol-chip >> text=done 45m'); await wait(100);
     expect(await page.inputValue(bar) === 'done 45m', 'chip inserts its text');
     expect((await kh()).includes('log as done'), 'keyhint for done: ' + await kh());

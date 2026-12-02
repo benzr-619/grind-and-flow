@@ -364,7 +364,7 @@ const Data = (() => {
   // `recur` (optional) carries recurrence fields ({recurrence, recurrenceIntervalN, …});
   // when present the task is created with status 'recurring'.
   // `todayTop` (with toToday) puts it at the top of Today instead of the bottom.
-  function addTask({ title, urgency, dueDate, area, toToday, todayTop, isIdea, source, notes, recur } = {}) {
+  function addTask({ title, urgency, dueDate, area, toToday, todayTop, isIdea, source, notes, recur, effort } = {}) {
     title = (title || '').trim();
     if (!title) return null;
     const id = 't' + Date.now() + Math.floor(Math.random() * 1000);
@@ -381,7 +381,7 @@ const Data = (() => {
       todayDate: '', todayOrder: null,
       area: AREAS.includes(area) ? area : null,
       urgency: urgency === 'asap' || urgency === 'soonish' ? urgency : null,
-      purpose: null, effort: null, source: source || 'app', meta: null,
+      purpose: null, effort: effort === 'S' && !isIdea ? 'S' : null, source: source || 'app', meta: null, // effort 'S' = quick
     };
     if (recur) Object.assign(task, recur, { recurrenceSeriesId: id });
     if (toToday && !isIdea) { task.todayDate = today; task.todayOrder = todayTop ? _topTodayOrder() : _nextTodayOrder(); }

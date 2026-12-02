@@ -245,7 +245,24 @@
   // letters (dowIndex) and relative dates need a number.
   // '' → null. Unparseable → { invalid:true, label }. Only exact "i"/"idea" mean idea,
   // so "in 3d" / "in 2w" still reach the date parser.
+  // Step 2. "quick" / "q" (2026-12-01) is a size flag, not a priority, so it stacks with
+  // anything else in the step: "asap quick", "q fri", "every 2w quick", "quick" alone.
+  // It's stripped as a whole word first, then the rest parses as before; the result gets
+  // quick:true and " · quick" on its label. Log-only entries (block/done) and ideas ignore it
+  // (an idea can't be quick — the caller drops it, same as urgency).
   function parseWhen(str, today) {
+    const raw = (str || '').trim();
+    const words = raw.split(/\s+/).filter(Boolean);
+    const rest = words.filter(w => !/^(quick|q)$/i.test(w));
+    if (!words.length || rest.length === words.length) return _parseWhen(raw, today);
+    if (!rest.length) return { quick: true, label: 'quick' };
+    const r = _parseWhen(rest.join(' '), today);
+    if (!r || r.invalid) return { invalid: true, label: raw };
+    if (r.block || r.done || r.idea) return r;
+    return { ...r, quick: true, label: r.label + ' · quick' };
+  }
+
+  function _parseWhen(str, today) {
     const raw = (str || '').trim();
     const q = raw.toLowerCase();
     if (!q) return null;
@@ -282,10 +299,11 @@
   //   trailing "asap" / "!" / "soonish" → urgency
   //   trailing "by fri" / "due dec 4" → dueDate
   //   trailing "every 2w" / "every mon" → recurrence
-  // Returns { title, isIdea, area, when } (when = a parseWhen result or null).
+  //   trailing "quick" → quick (size flag; stacks with all of the above)
+  // Returns { title, isIdea, area, when } plus quick:true when flagged (when = a parseWhen result or null).
   function parseTitle(raw, today) {
     let s = (raw || '').trim();
-    let isIdea = false, area = null, when = null;
+    let isIdea = false, area = null, when = null, quick = false;
     const im = s.match(/^idea\s*:\s*/i);
     if (im) { isIdea = true; s = s.slice(im[0].length); }
     // #area tokens (only real areas — "#1 priority" stays in the title)
@@ -294,6 +312,9 @@
       if (a && !area) { area = a; return pre; }
       return all;
     }).replace(/\s+/g, ' ').trim();
+    // trailing "quick" (before or after a trailing urgency word: "… quick", "… asap quick")
+    const qm = s.match(/\s+quick$/i) || s.match(/\s+quick(?=\s+(?:asap|!|soonish)$)/i);
+    if (qm) { quick = true; s = (s.slice(0, qm.index) + s.slice(qm.index + qm[0].length)).trim(); }
     // trailing "every …"
     let m = s.match(/\s+(every\s+[\w\s/&+,]+)$/i);
     if (m) { const ev = parseEvery(m[1], today); if (ev) { when = ev; s = s.slice(0, m.index).trim(); } }
@@ -310,8 +331,12 @@
       s = s.slice(0, m.index).trim();
       // "fix x asap #amd" order is handled above; also allow "… asap by fri"
     }
-    if (!s) s = (raw || '').trim(); // never strip a title down to nothing
-    return { title: s, isIdea, area, when };
+    if (!quick) { // "… quick by fri" / "… quick every 2w" — quick sat before the stripped tail
+      const q2 = s.match(/\s+quick$/i);
+      if (q2) { quick = true; s = s.slice(0, q2.index).trim(); }
+    }
+    if (!s) { s = (raw || '').trim(); quick = false; } // never strip a title down to nothing
+    return quick ? { title: s, isIdea, area, when, quick } : { title: s, isIdea, area, when };
   }
 
   // Capture-time capitalization (sentence case, add-only). Runs on the title after

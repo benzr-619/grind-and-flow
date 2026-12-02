@@ -30,3 +30,6 @@ Real-device iOS Safari / installed PWA (keyboard + safe areas) — only checked 
 
 ## 2026-11-29
 - Only change: the **soonish** chip replaced whenever. No blocks, done-logging or Focus on the phone — `_phSave` uses `parseTitle` only, so "block" / "done" typed on the phone are just words in the title.
+
+## 2026-12-01 — quick chip
+- A `quick` chip after `idea` (`_phQuick`, `_ph.quick`) — **not** exclusive with the when-chips (asap + quick light together). Saves `effort: 'S'` (also from a trailing "quick" in the title via `parseTitle`); idea wins → null. Rows show the "quick" marker via `_olMeta`. Check: `dev/scenarios/quick.cjs --mobile`.

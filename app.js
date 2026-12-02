@@ -117,6 +117,7 @@ const App = (() => {
       id: 't' + Date.now(), type: item.type, title: item.title, status: 'recurring',
       parentProject: item.parentProject || null,
       scheduledTime: '', notes: item.notes || '', tags: [], area: item.area || null, source: item.source || null,
+      effort: item.effort || null, // quick carries to the next occurrence
       dateAdded: _today(), backlogEnteredAt: '', laterCount: 0, blocked: false,
       recurrence: item.recurrence,
       recurrenceSeriesId: seriesId,
@@ -1249,7 +1250,7 @@ const App = (() => {
   // Numbered Today (tap circle or swipe right to complete, with undo), due recurring
   // tasks, and a one-line capture pinned at the bottom with tap chips
   // (asap / date… / soonish / idea | areas). No Everything, Log or Focus on the phone.
-  const _ph = { when: null, dueDate: '', area: null };
+  const _ph = { when: null, dueDate: '', area: null, quick: false };
   let _phSwipe = null;
   let _phUndo = null;
 
@@ -1299,6 +1300,7 @@ const App = (() => {
       c(_ph.when === 'date' && _ph.dueDate ? 'by ' + _fmtDate(_ph.dueDate) : 'date…', _ph.when === 'date', "App._phWhen('date')") +
       c('soonish', _ph.when === 'soonish', "App._phWhen('soonish')") +
       c('idea', _ph.when === 'idea', "App._phWhen('idea')") +
+      c('quick', _ph.quick, 'App._phQuick()') + // stacks with the when-chips
       '<span class="ph-sep" aria-hidden="true"></span>' +
       Data.AREAS.map(a => c(a, _ph.area === a, `App._phArea('${a}')`)).join('');
   }
@@ -1313,6 +1315,7 @@ const App = (() => {
     _phRenderChips();
   }
   function _phPickDate(v) { if (v) { _ph.when = 'date'; _ph.dueDate = v; } _phRenderChips(); }
+  function _phQuick() { _ph.quick = !_ph.quick; _phRenderChips(); }
   function _phArea(a) { _ph.area = _ph.area === a ? null : a; _phRenderChips(); }
 
   function _phSave() {
@@ -1327,8 +1330,9 @@ const App = (() => {
       urgency: isIdea ? null : _ph.when === 'asap' ? 'asap' : _ph.when === 'soonish' ? 'soonish' : (w.urgency || null),
       dueDate: isIdea ? '' : _ph.when === 'date' ? _ph.dueDate : (w.dueDate || ''),
       recur: isIdea ? null : w.recur || null,
+      effort: !isIdea && (_ph.quick || pt.quick) ? 'S' : null,
     });
-    inp.value = ''; _ph.when = null; _ph.dueDate = ''; _ph.area = null;
+    inp.value = ''; _ph.when = null; _ph.dueDate = ''; _ph.area = null; _ph.quick = false;
     _renderPhone();
     _phToast(isIdea ? 'Idea saved — it\'s in Everything on your computer' : 'Saved — it\'s in Offered on your computer');
     inp.focus();
@@ -1392,6 +1396,8 @@ const App = (() => {
   let olView = 'today';            // 'today' | 'everything' | 'log'
   let _offerHiddenDate = null;     // "I'm set ✓" — hidden for the rest of that day only
   let _offerShowAll = false;       // "+ n more" expands past OFFER_LIMIT
+  let _offerQuickDate = null;      // quick filter on for that day only (resets like I'm set ✓)
+  function _quickOn() { return _offerQuickDate === Data.localToday(); }
   let _olDragId = null;            // Today drag-reorder
   const OFFER_LIMIT = 12;
 
@@ -1512,7 +1518,13 @@ const App = (() => {
       .filter(t => !onToday.has(t.id))
       .map(t => ({ item: t, ..._olScore(t, today), carry: carry.get(t.id) ?? Infinity }))
       .sort((a, b) => b.score - a.score || (a.carry === b.carry ? 0 : a.carry - b.carry) || (a.item.dateAdded || '').localeCompare(b.item.dateAdded || '') || a.item.id.localeCompare(b.item.id));
-    return { pinned, ranked };
+    // Quick filter (2026-12-01): only effort 'S' — pinned recurring too, so a quick due
+    // chore still shows. Same order; the caller shows all of them (no OFFER_LIMIT).
+    const isQ = o => o.item.effort === 'S';
+    const quickCount = pinned.filter(isQ).length + ranked.filter(isQ).length;
+    const allCount = pinned.length + ranked.length;
+    if (_quickOn()) return { pinned: pinned.filter(isQ), ranked: ranked.filter(isQ), quickCount, allCount, quick: true };
+    return { pinned, ranked, quickCount, allCount, quick: false };
   }
 
   // Log an `offered` event once per task per day (for later ranking tuning). items are in
@@ -1522,9 +1534,10 @@ const App = (() => {
     const seen = new Set(Data.events()
       .filter(e => e.event === 'offered' && Data.localToday(new Date(e.at)) === today)
       .map(e => e.taskId));
+    const qf = _quickOn() ? { quickFilter: true } : {}; // rank is within the filtered list
     items.forEach((o, i) => {
       if (seen.has(o.item.id)) return;
-      Data.logEvent(o.item.id, 'offered', null, o.pinned ? { rank: i + 1, pinned: true } : { rank: i + 1, score: o.score, parts: o.parts });
+      Data.logEvent(o.item.id, 'offered', null, o.pinned ? { rank: i + 1, pinned: true, ...qf } : { rank: i + 1, score: o.score, parts: o.parts, ...qf });
     });
   }
 
@@ -1538,6 +1551,7 @@ const App = (() => {
       const i = [...pinned, ...ranked].findIndex(o => o.item.id === id);
       if (i >= 0) base.offeredRank = i + 1;
       if (pinned.some(o => o.item.id === id)) base.pinned = true;
+      if (_quickOn()) base.quickFilter = true;
     }
     if (t.status !== 'recurring') { const sc = _olScore(t, Data.localToday()); base.score = sc.score; base.parts = sc.parts; }
     return base;
@@ -1547,6 +1561,7 @@ const App = (() => {
   function _olMeta(t) {
     const parts = [];
     if (t.area) parts.push(t.area);
+    if (t.effort === 'S') parts.push('quick');
     if (t.status === 'recurring') parts.push(_olRecurWhen(t));
     else {
       if (t.urgency === 'asap') parts.push('asap');
@@ -1706,18 +1721,18 @@ const App = (() => {
   function _renderOffered() {
     const el = document.getElementById('ol-offered');
     if (!el) return;
-    const { pinned, ranked } = _olOffered();
+    const { pinned, ranked, quickCount, allCount, quick } = _olOffered();
     const total = pinned.length + ranked.length;
     if (_offerHiddenDate === Data.localToday()) {
-      el.innerHTML = `<button class="ol-show-off" onclick="App.olShowOffer()">+ show offered (${total})</button>`;
+      el.innerHTML = `<button class="ol-show-off" onclick="App.olShowOffer()">+ show offered (${allCount})</button>`;
       return;
     }
-    const shown = _offerShowAll ? ranked : ranked.slice(0, Math.max(0, OFFER_LIMIT - pinned.length));
+    const shown = quick || _offerShowAll ? ranked : ranked.slice(0, Math.max(0, OFFER_LIMIT - pinned.length));
     const more = ranked.length - shown.length;
     _olLogOffered([...pinned, ...shown]);
     const row = (o) => {
       const t = o.item;
-      const why = [t.area, o.why].filter(Boolean).join(' · ');
+      const why = [t.area, t.effort === 'S' ? 'quick' : '', o.why].filter(Boolean).join(' · ');
       return `<div class="ol-off-row" data-id="${t.id}">
         <button class="ol-add" onclick="App.olPull('${t.id}')" aria-label="Add to Today" title="Add to Today">+</button>
         <div class="ol-off-body">
@@ -1731,16 +1746,20 @@ const App = (() => {
       <aside class="ol-offered" aria-labelledby="ol-off-h">
         <div class="ol-off-head">
           <h2 id="ol-off-h">Offered</h2>
-          <button class="ol-set" onclick="App.olHideOffer()">I'm set ✓</button>
+          <div class="ol-off-tools">
+            ${quickCount || quick ? `<button class="ol-qf${quick ? ' on' : ''}" aria-pressed="${quick}" onclick="App.olQuick()" title="Only quick tasks">quick <span>${quickCount}</span></button>` : ''}
+            <button class="ol-set" onclick="App.olHideOffer()">I'm set ✓</button>
+          </div>
         </div>
-        ${total ? [...pinned, ...shown].map(row).join('') : `<p class="ol-off-empty">Nothing waiting. Anything you add lands here.</p>`}
+        ${total ? [...pinned, ...shown].map(row).join('') : quick ? `<p class="ol-off-empty">No quick tasks waiting.</p>` : `<p class="ol-off-empty">Nothing waiting. Anything you add lands here.</p>`}
         ${more > 0 ? `<button class="ol-more" onclick="App.olOfferAll(true)">+ ${more} more</button>` : ''}
-        ${_offerShowAll && ranked.length > OFFER_LIMIT ? `<button class="ol-more" onclick="App.olOfferAll(false)">show fewer</button>` : ''}
+        ${!quick && _offerShowAll && ranked.length > OFFER_LIMIT ? `<button class="ol-more" onclick="App.olOfferAll(false)">show fewer</button>` : ''}
       </aside>`;
   }
   function olHideOffer() { _offerHiddenDate = Data.localToday(); _renderOffered(); }
   function olShowOffer() { _offerHiddenDate = null; _renderOffered(); }
   function olOfferAll(v) { _offerShowAll = !!v; _renderOffered(); }
+  function olQuick() { _offerQuickDate = _quickOn() ? null : Data.localToday(); _renderOffered(); }
 
   // Re-render whatever lists the current view shows (not the entry bar — keeps focus).
   function _olRefreshLists() {
@@ -1753,7 +1772,7 @@ const App = (() => {
   // Everything); Shift+Enter → straight onto Today. Backspace on an empty field steps
   // back; Esc clears. Parsing lives in parse.js (GFParse). Step 2 takes asap · soonish ·
   // idea · a date — idea (i / idea, or the `idea:` title prefix) wins over urgency/date.
-  const _OL_WHEN_HINTS = ['asap', 'soonish', 'idea', 'block', 'done 45m', 'every 2w', 'in 3d'];
+  const _OL_WHEN_HINTS = ['asap', 'soonish', 'quick', 'idea', 'block', 'done 45m', 'every 2w', 'in 3d'];
   // block / done (2026-11-29) are log-only: "block" starts a flow block on Enter, "block 45m"
   // logs one that already happened, "done [45m]" logs a finished task — all today, never tasks.
   const _isLogWhen = w => !!(w && !w.invalid && (w.block || w.done));
@@ -1800,17 +1819,21 @@ const App = (() => {
       if (pt?.isIdea) bits.push('idea');
       if (pt?.area) bits.push(pt.area);
       if (pt?.when) bits.push(pt.when.label);
+      if (pt?.quick && !pt.isIdea) bits.push('quick');
       hints = bits.map(b => `<span class="ol-chip on static">${esc(b)}</span>`).join('');
       keyhint = S.field.trim() ? 'tab → priority / date   ·   enter → save' + (ctx === 'today' ? '   ·   shift+enter → Today' : '') : '';
     } else if (S.step === 1) {
       const cur = GFParse.parseWhen(S.field, today);
+      // quick stacks with the rest, so its chip lights on cur.quick and the others
+      // compare against the label without " · quick".
+      const base = cur && !cur.invalid ? cur.label.replace(/ · quick$/, '') : null;
       hints = _OL_WHEN_HINTS.map(h => {
+        if (h === 'quick') return chip(h, !!cur?.quick, h);
         const hv = GFParse.parseWhen(h, today);
-        const on = !!cur && !cur.invalid && hv && cur.label === hv.label;
-        return chip(h, on, h);
+        return chip(h, !!base && hv && base === hv.label, h);
       }).join('');
-      if (cur && !cur.invalid && !_OL_WHEN_HINTS.some(h => GFParse.parseWhen(h, today)?.label === cur.label)) hints += `<span class="ol-chip on static">${esc(cur.label)}</span>`;
-      keyhint = cur && cur.invalid ? 'try asap, soonish, idea, block, done 45m, fri, every 2w'
+      if (base && base !== 'quick' && !_OL_WHEN_HINTS.some(h => GFParse.parseWhen(h, today)?.label === base)) hints += `<span class="ol-chip on static">${esc(base)}</span>`;
+      keyhint = cur && cur.invalid ? 'try asap, soonish, quick, idea, block, done 45m, fri, every 2w'
         : _isLogWhen(cur) ? 'tab → area   ·   ' + _logWhenHint(cur) : 'tab → area   ·   enter → save';
     } else {
       const cur = GFParse.parseArea(S.field);
@@ -1837,6 +1860,13 @@ const App = (() => {
 
   function _olChip(ctx, val) {
     const S = _entry[ctx];
+    if (S.step === 1) { // the quick chip toggles the word; other chips keep it
+      const words = S.field.trim().split(/\s+/).filter(Boolean);
+      const hasQ = words.some(w => /^(quick|q)$/i.test(w));
+      const rest = words.filter(w => !/^(quick|q)$/i.test(w)).join(' ');
+      if (val === 'quick') val = hasQ ? rest : [rest, 'quick'].filter(Boolean).join(' ');
+      else if (hasQ) val = val + ' quick';
+    }
     S.field = val;
     _entrySync(ctx);
     document.getElementById('ol-input-' + ctx)?.focus();
@@ -1895,13 +1925,14 @@ const App = (() => {
       area = GFParse.parseArea(S.field);
       if (!area) { _olFlash(ctx, 'area: r, a, e, h or c'); return null; }
     }
-    return { pt, when, area };
+    const quick = !!(pt.quick || when?.quick); // title "… quick" or step 2 "quick" / "q"
+    return { pt, when, area, quick };
   }
 
   function _olSave(ctx, toToday) {
     const res = _olResolve(ctx);
     if (!res) return;
-    const { pt, when, area } = res;
+    const { pt, when, area, quick } = res;
     if (_isLogWhen(when)) { _olLogEntry(ctx, pt, when, area); return; }
     if (ctx === 'today' && toToday === undefined) toToday = false;
     // Idea wins: no urgency, no date, no recurrence, never straight onto Today.
@@ -1910,6 +1941,7 @@ const App = (() => {
       title: GFParse.normalizeCase(pt.title), isIdea, area, source: 'app',
       urgency: isIdea ? null : when?.urgency || null, dueDate: isIdea ? '' : when?.dueDate || '',
       recur: isIdea ? null : when?.recur || null, toToday: !!toToday && !isIdea,
+      effort: quick && !isIdea ? 'S' : null,
     });
     if (!task) return;
     _entry[ctx] = _emptyEntry();
@@ -1946,7 +1978,7 @@ const App = (() => {
     if (!(S.step === 0 ? S.field : S.title).trim()) return false;
     const res = _olResolve(ctx);
     if (!res) return true;
-    const { pt, when, area } = res;
+    const { pt, when, area, quick } = res;
     if (_isLogWhen(when)) { _olLogEntry(ctx, pt, when, area); return true; }
     if (pt.isIdea || when?.idea) { _olFlash(ctx, 'ideas can\'t be started — enter saves it'); return true; }
     const pool = Data.get().tasks.filter(t => t.status === 'open' || t.status === 'recurring');
@@ -1957,7 +1989,7 @@ const App = (() => {
       const task = Data.addTask({
         title: GFParse.normalizeCase(pt.title), area, source: 'app',
         urgency: when?.urgency || null, dueDate: when?.dueDate || '', recur: when?.recur || null,
-        toToday: true, todayTop: true,
+        toToday: true, todayTop: true, effort: quick ? 'S' : null,
       });
       if (!task) return true;
       id = task.id; note = `saved → top of Today · starting`;
@@ -2141,7 +2173,7 @@ const App = (() => {
   // Every open task, recurring task and idea floats in labeled clusters. Regroup by
   // area / urgency / date entered; items keep stable DOM nodes keyed by id so a regroup
   // just changes left/top and CSS transitions glide them to their new cluster.
-  let _evMode = 'area';           // 'area' | 'urgency' | 'entered'
+  let _evMode = 'area';           // 'area' | 'urgency' | 'entered' | 'size'
   let _evZoomed = false;          // false → first paint scaled up, then zooms out
   let _evHighlightId = null;
 
@@ -2170,18 +2202,20 @@ const App = (() => {
     area:    ['Research', 'AMD', 'EDBA', 'Home', 'Clinical', 'No area', 'Ideas'],
     urgency: ['Now', 'Soonish', 'Whenever', 'Later', 'Ideas'],
     entered: ['This week', 'This month', 'Last 3 months', 'Older', 'Ideas'],
+    size:    ['Quick', 'Everything else', 'Ideas'],
   };
   function _evGroupOf(t, today) {
     if (_evMode === 'area') return t.status === 'idea' ? 'Ideas' : (t.area || 'No area');
     if (_evMode === 'urgency') return _evUrgency(t, today);
     if (t.status === 'idea') return 'Ideas';
+    if (_evMode === 'size') return t.effort === 'S' ? 'Quick' : 'Everything else';
     const age = t.dateAdded ? _olDaysBetween(t.dateAdded, today) : 999;
     return age <= 7 ? 'This week' : age <= 30 ? 'This month' : age <= 90 ? 'Last 3 months' : 'Older';
   }
   const _AREA_VAR = { Research: '--area-research', AMD: '--area-amd', EDBA: '--area-edba', Home: '--area-home', Clinical: '--area-clinical' };
 
   function _renderEverything() {
-    const modes = [['area', 'area'], ['urgency', 'urgency'], ['entered', 'date entered']];
+    const modes = [['area', 'area'], ['urgency', 'urgency'], ['entered', 'date entered'], ['size', 'size']];
     return `
       <header class="ol-header ev-header">
         <button class="ol-navbtn" data-sc="today" onclick="App.olGo('today')"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="7"></circle><path d="M8 11h6M11 8v6M21 21l-5-5"></path></svg>back to today</button>
@@ -2327,7 +2361,7 @@ const App = (() => {
       el.className = `ev-it${isToday ? ' on-today' : ''}${isIdea ? ' is-idea' : ''}${t.id === _evHighlightId ? ' hilite' : ''}`;
       el.innerHTML = `<button class="ev-drift" style="animation-delay:-${h % 9}s;max-width:${Math.round(p.w)}px" onclick="event.stopPropagation();App.olOpenDetail('${t.id}', this)" title="${esc(t.title)}">
           <span class="${dot}" style="${isToday || isIdea ? '' : `background:${areaVar}`}" aria-hidden="true"></span>
-          <span class="ev-title">${t.status === 'recurring' ? '↻ ' : ''}${esc(t.title)}</span>
+          <span class="ev-title">${t.status === 'recurring' ? '↻ ' : ''}${esc(t.title)}</span>${t.effort === 'S' && !isIdea ? '<span class="ev-quick">quick</span>' : ''}
         </button>`;
       el.style.left = p.x + 'px';
       el.style.top = p.y + 'px';
@@ -2402,12 +2436,15 @@ const App = (() => {
       <div class="od-row"><label class="od-lab" for="od-due">due</label>
         <input id="od-due" type="date" class="od-date" value="${t.dueDate || ''}" onchange="App._odSet('${t.id}','dueDate',this.value)" />
         ${t.dueDate ? `<button type="button" class="od-link" onclick="App._odSet('${t.id}','dueDate','')">clear</button>` : ''}</div>`;
+    const size = isIdea ? '' : `<div class="od-row"><span class="od-lab">size</span><div class="od-chips">
+        ${chip('quick', t.effort === 'S', `App._odSet('${t.id}','effort','${t.effort === 'S' ? '' : 'S'}')`)}
+      </div></div>`;
     const rec = isRec ? `<div class="od-row od-rec"><span>↻ ${esc(_olCadence(t))} · ${esc(_olRecurWhen(t).replace(/^↻ /, ''))}</span>
         <button type="button" class="od-link" onclick="App.olCloseDetail();App.openRecurringModal('${t.id}')">edit recurrence…</button></div>` : '';
     return `
       <input class="od-title" value="${esc(t.title)}" aria-label="Title" onkeydown="if(event.key==='Enter')this.blur()" onchange="App._odSet('${t.id}','title',this.value)" />
       ${isIdea ? '<div class="od-kind">idea</div>' : ''}
-      ${rec}${urg}
+      ${rec}${urg}${size}
       <div class="od-row"><span class="od-lab">area</span><div class="od-chips">
         ${Data.AREAS.map(a => chip(a, t.area === a, `App._odSet('${t.id}','area','${a}')`)).join('')}
         ${chip('none', !t.area, `App._odSet('${t.id}','area','')`)}
@@ -2426,6 +2463,7 @@ const App = (() => {
     if (field === 'title') { val = (val || '').trim(); if (!val || val === t.title) return; }
     if (field === 'urgency') val = val || null;
     if (field === 'area') val = val || null;
+    if (field === 'effort') val = val === 'S' ? 'S' : null; // quick on/off
     if ((t[field] ?? '') === (val ?? '')) return;
     t[field] = val;
     Data.upsertTask(t);
@@ -2497,6 +2535,7 @@ const App = (() => {
     ['every 5d · every 2w · every month', 'repeat, counted from when it\'s done'],
     ['every mon thu · every 15th', 'repeat on fixed days'],
     ['every 2nd and 4th mon · every last fri', 'repeat on certain weeks of the month'],
+    ['quick (q) · asap quick · q fri', 'a quick win — stacks with priority, a date or every … (or trailing "quick" in the title)'],
     ['idea (i) · idea: …', 'an idea → Everything'],
     ['#amd · #r', 'area inline (step 3: r, a, e, h, c)'],
     ['block', 'start a time block now, in flow — logged when it ends, never a task'],
@@ -2712,12 +2751,12 @@ const App = (() => {
     startTask, activateTask, timerTogglePlay, startNextSegment, skipSegment, toggleFlow,
     openFocusPip, closeFocusPip, focusRaise, removeFromDoing, markDoingDone, focusBackToToday,
     // One List (desktop)
-    olGo, olDone, olSendBack, olPull, olStart, olOpenDetail, olCloseDetail, olHideOffer, olShowOffer, olOfferAll,
+    olGo, olDone, olSendBack, olPull, olStart, olOpenDetail, olCloseDetail, olHideOffer, olShowOffer, olOfferAll, olQuick,
     _olDragStart, _olDragEnd, _olListDragOver, _olDrop, _olKey, _olInput, _olChip, _olDupKeep, _olDupOpen,
     evMode, _evCanvasClick, _odSet, _odToday, _odMakeTask, _odDelAsk, _odDel,
     logWeek, logRestore, logEditMin, logDelAsk, logDel,
     // Phone
-    _phSave, _phWhen, _phPickDate, _phArea, _phDone, _phTouchStart, _phTouchMove, _phTouchEnd,
+    _phSave, _phWhen, _phPickDate, _phArea, _phQuick, _phDone, _phTouchStart, _phTouchMove, _phTouchEnd,
   };
 })();
 

@@ -62,3 +62,6 @@ All four app tables exist in the `public` schema with RLS enabled:
 ## Clinical area migration (2026-11-30)
 - Migration `add_area_clinical`: `tasks_area_check` dropped and re-added as `area is null or area in ('Research','AMD','EDBA','Home','Clinical')`. `archive.area` has **no** check constraint (any text) — left alone. No data changes.
 - Adding another area later: this constraint + `AREAS` in `data.js` and `parse.js` + `_EV_GROUPS.area` / `_AREA_VAR` in `app.js` + a `--area-*` token in `style.css`. Everything else (entry-bar chips, detail popover, phone chips, Log totals) reads `Data.AREAS`. Keep each area's first letter unique (step 3 matches by prefix).
+
+## Quick tasks (2026-12-01) — no migration
+- `tasks.effort` is now in use: `'S'` = quick, else null (the existing check allows S/M/L; the app only writes S). Recurring spawns copy it. `archive` has no effort column — a finished task's quick flag isn't kept in history.

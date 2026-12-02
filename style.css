@@ -706,6 +706,13 @@ body.kbd-hints .ol-start[data-sc] { opacity: 1; } /* the ⌥S hold-hint shows it
 
 /* Offered */
 .ol-off-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 16px; }
+.ol-off-tools { display: flex; gap: 6px; align-items: center; }
+/* quick filter (2026-12-01) */
+.ol-qf { min-height: 36px; padding: 0 12px; border: 1px solid var(--ol-line); border-radius: 18px; background: transparent; font-size: 12px; color: var(--ol-grey); }
+.ol-qf span { color: var(--ol-faint); margin-left: 2px; }
+.ol-qf:hover { border-color: var(--ol-ink); color: var(--ol-ink); }
+.ol-qf.on { background: var(--ol-ink); border-color: var(--ol-ink); color: var(--ol-bg); }
+.ol-qf.on span { color: var(--ol-bg); opacity: .7; }
 .ol-off-head h2 { margin: 0; font-size: 13px; font-weight: 500; color: var(--ol-grey); }
 .ol-set { min-height: 36px; padding: 0 12px; border: 1px solid var(--ol-line-2); border-radius: 18px; background: transparent; font-size: 12px; color: var(--ol-ink); }
 .ol-set:hover { border-color: var(--ol-ink); }
@@ -747,6 +754,7 @@ body.kbd-hints .ol-start[data-sc] { opacity: 1; } /* the ⌥S hold-hint shows it
 .ev-title { font-size: 14px; color: #2A2A27; padding: 1px 4px; border-radius: 3px; overflow: hidden; text-overflow: ellipsis; transition: background 2s; }
 .ev-canvas.dense .ev-title { font-size: 12.5px; }
 .ev-it.on-today .ev-title { font-weight: 500; color: var(--ol-ink); }
+.ev-quick { flex: none; margin-left: 4px; font-size: 11px; color: var(--ol-faint); }
 .ev-it.is-idea .ev-title { color: var(--ol-grey-2); }
 .ev-it.hilite .ev-title { background: var(--ol-hilite); }
 .ev-drift:hover, .ev-drift:focus-visible { animation-play-state: paused; }
