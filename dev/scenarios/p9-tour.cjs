@@ -30,8 +30,7 @@ module.exports = {
     await page.click('#ol-detail >> text=edit recurrence'); await page.waitForTimeout(250); await shot('recur-modal');
     await page.click('text=Cancel');
     await page.click('text=back to today'); await page.waitForTimeout(700);
-    await page.click('.ol-off-row[data-id="r2"] .ol-off-check'); await page.waitForTimeout(250); await shot('anchored-confirm');
-    await page.click('text=Use suggestion'); await page.waitForTimeout(200);
+    await page.click('.ol-off-row[data-id="r2"] .ol-off-check'); await page.waitForTimeout(250); await shot('anchored-next-flash');
     await page.click('.ol-start'); await page.waitForTimeout(900); await shot('focus');
     await page.click('#focus-orb-controls >> text=Back to Today'); await page.waitForTimeout(300);
     await page.click('text=log'); await page.waitForTimeout(200); await shot('log');

@@ -209,22 +209,44 @@ const Data = (() => {
   // Background sync helpers (fire-and-forget)
   // ─────────────────────────────────────────────
 
-  async function _syncT(item) {
-    if (!_client) return;
-    const { error } = await _client.from('tasks').upsert(_taskToDb(item, await _uid()));
-    if (error) console.error('[Data] sync task:', error.message);
+  // Writes for the same row run strictly in order (2026-12-01). Each sync awaits
+  // auth.getUser() — a network round trip — before it sends, while a delete used to go
+  // straight out. So an upsert of a task made just before archiving it (Focus Done:
+  // upsertTask(item) → archiveItemWithDate) reached the server AFTER the delete and
+  // recreated the row. Every write is now chained per table+id.
+  const _rowQ = {};
+  function _inOrder(table, id, fn) {
+    const k = table + ':' + id;
+    const p = (_rowQ[k] || Promise.resolve()).then(fn);
+    const tail = _rowQ[k] = p.catch(e => console.error('[Data] write ' + k + ':', e && e.message));
+    tail.then(() => { if (_rowQ[k] === tail) delete _rowQ[k]; });
+    return tail;
   }
 
-  async function _syncA(item) {
+  function _syncT(item) {
     if (!_client) return;
-    const { error } = await _client.from('archive').upsert(_archToDb(item, await _uid()));
-    if (error) console.error('[Data] sync archive:', error.message);
+    const snap = { ...item };
+    return _inOrder('tasks', snap.id, async () => {
+      const { error } = await _client.from('tasks').upsert(_taskToDb(snap, await _uid()));
+      if (error) console.error('[Data] sync task:', error.message);
+    });
   }
 
-  async function _del(table, id) {
+  function _syncA(item) {
     if (!_client) return;
-    const { error } = await _client.from(table).delete().eq('id', id);
-    if (error) console.error(`[Data] delete ${table}:`, error.message);
+    const snap = { ...item };
+    return _inOrder('archive', snap.id, async () => {
+      const { error } = await _client.from('archive').upsert(_archToDb(snap, await _uid()));
+      if (error) console.error('[Data] sync archive:', error.message);
+    });
+  }
+
+  function _del(table, id) {
+    if (!_client) return;
+    return _inOrder(table, id, async () => {
+      const { error } = await _client.from(table).delete().eq('id', id);
+      if (error) console.error(`[Data] delete ${table}:`, error.message);
+    });
   }
 
   // ─────────────────────────────────────────────
@@ -329,10 +351,13 @@ const Data = (() => {
     _syncEvent(e);
   }
 
-  async function _syncEvent(e) {
+  function _syncEvent(e) {
     if (!_client) return;
-    const { error } = await _client.from('task_events').upsert(_eventToDb(e, await _uid()));
-    if (error) console.error('[Data] sync event:', error.message);
+    const snap = { ...e, meta: e.meta ? { ...e.meta } : e.meta };
+    return _inOrder('task_events', snap.id, async () => {
+      const { error } = await _client.from('task_events').upsert(_eventToDb(snap, await _uid()));
+      if (error) console.error('[Data] sync event:', error.message);
+    });
   }
 
   // addTask — the one creation path for the entry bar (Today, Everything, phone).

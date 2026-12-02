@@ -509,116 +509,6 @@ select.modal-input { cursor: pointer; }
 ════════════════════════════════════════ */
 @media (max-width: 640px) {
   #focus-zone { display: none !important; }
-  .m-detail-recur-note {
-    padding: 0 18px 10px;
-    font-family: var(--font-body);
-    font-style: italic;
-    font-size: 12px;
-    color: var(--muted);
-  }
-  .m-sheet-quick { display: flex; gap: 8px; padding: 10px 16px; flex-wrap: wrap; }
-  .m-sheet-qbtn {
-    flex: 1;
-    min-width: 70px;
-    padding: 10px 6px;
-    font-family: var(--font-mono);
-    font-size: 9.5px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--ink);
-    background: var(--paper);
-    border: 1px solid var(--line);
-    border-radius: var(--r-sm);
-    text-align: center;
-  }
-  .m-sheet-qbtn.m-qa-complete { border-color: var(--sage-deep); color: var(--sage-deep); background: var(--sage-pale); }
-
-  /* ── Bottom sheet (used by detail / capture / confirm sheets) ── */
-  @keyframes sheet-up {
-    from { transform: translateY(100%); }
-    to   { transform: translateY(0); }
-  }
-
-  .bs-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(42, 44, 48, 0.40);
-    z-index: 300;
-    display: flex;
-    align-items: flex-end;
-  }
-
-  .bottom-sheet {
-    width: 100%;
-    background: var(--card);
-    border-radius: 14px 14px 0 0;
-    box-shadow: var(--shadow-modal);
-    max-height: 85vh;
-    overflow-y: auto;
-    animation: sheet-up 240ms cubic-bezier(0.16, 1, 0.3, 1);
-    padding-bottom: env(safe-area-inset-bottom, 16px);
-  }
-
-  .bs-handle-row {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 10px 16px 6px;
-    position: relative;
-    flex-shrink: 0;
-  }
-  .bs-handle {
-    width: 36px;
-    height: 4px;
-    background: var(--line-md);
-    border-radius: 99px;
-  }
-
-  .bs-title {
-    font-family: var(--font-display);
-    font-size: 17px;
-    font-weight: 500;
-    letter-spacing: -0.01em;
-    color: var(--ink);
-    padding: 4px 18px 14px;
-    border-bottom: 1px solid var(--line);
-    line-height: 1.4;
-    word-break: normal;
-    overflow-wrap: break-word;
-  }
-
-  /* Content sections */
-  .bs-section {
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--line);
-  }
-  .bs-label {
-    display: block;
-    font-family: var(--font-mono);
-    font-size: 9px;
-    font-weight: 600;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--muted);
-    margin-bottom: 8px;
-  }
-  .bs-date-input {
-    width: 100%;
-    padding: 8px 10px;
-    background: var(--paper-deep);
-    border: 1px solid var(--line);
-    border-radius: var(--r-xs);
-    font-family: var(--font-body);
-    font-size: 14px;
-    color: var(--ink);
-    outline: none;
-    transition: border-color 0.12s;
-  }
-  .bs-date-input:focus { border-color: var(--steel); background: var(--card); }
-
-  /* Delete / footer */
-  .bs-footer { padding: 12px 16px 4px; }
 }
 
 /* ════════════════════════════════════════
@@ -969,11 +859,10 @@ body.kbd-hints .ol-start[data-sc] { opacity: 1; } /* the ⌥S hold-hint shows it
 @media (max-width: 640px) and (prefers-reduced-motion: reduce) { .ph-row { transition: none; } }
 
 /* ── Legacy shells in the One List look ──
-   The recurring modal, the recurrence confirm / log-date overlays, the phone bottom
-   sheet and the sign-in screen still use the old class names; re-pointing the legacy
+   The recurring modal, the log-date overlay and the sign-in screen still use the old class names; re-pointing the legacy
    tokens inside them gives them the minimal look without rewriting their rules.
    (#focus-zone is deliberately NOT included — it keeps the planner language.) */
-.modal-overlay, .rc-overlay, .bs-overlay, #auth-overlay {
+.modal-overlay, .rc-overlay, #auth-overlay {
   --paper: var(--ol-bg); --paper-deep: var(--ol-chip);
   --card: var(--ol-surface); --card-warm: var(--ol-chip);
   --ink: var(--ol-ink); --steel: var(--ol-ink-2); --steel-soft: var(--ol-grey);

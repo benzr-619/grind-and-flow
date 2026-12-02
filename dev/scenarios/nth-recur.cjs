@@ -1,11 +1,14 @@
 // nth-weekday recurrence: "every 2st and 4rd monday" (typo suffixes) through the entry bar,
-// then check it off early and confirm the next due date skips past the current occurrence.
+// then check it off early: the next occurrence (no prompt) skips past the current one.
+// Also every completion path (Today ✓, rolling, Focus Done, backdated, no-rule anchored)
+// removes the completed row from the fake DB's tasks, with a simulated getUser() delay.
 // Also: the entry-bar preview chip, the detail popover cadence, and the edit window's
 // 1st/2nd/3rd/4th/last chip row. Expected dates come from an independent brute force
 // below (not parse.js), using the real local date.
 module.exports = {
   seed: () => ({ tasks: [] }),
-  run: async (page) => {
+  run: async (page, { mobile } = {}) => {
+    if (mobile) return phone(page);
     const expect = (c, m) => { if (!c) throw new Error('assert: ' + m); };
     const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     // nth Monday check by counting Mondays in the month (independent of parse.js).
@@ -59,16 +62,83 @@ module.exports = {
     await page.evaluate(id => App._saveRecurModal(id), t.id);
     expect(JSON.stringify(await page.evaluate(id => Data.findItem(id).recurrenceNth, t.id)) === '[2,4]', 'save keeps nth');
 
-    // Check it off today (early) → confirm pre-filled with the occurrence after the due date.
+    // Completed occurrences must leave `tasks` in the DB (2026-12-01 bug: an upsert queued
+    // behind auth.getUser() landed after the delete and recreated the row). Simulate the
+    // real round trip so the race would show up here.
+    await page.evaluate(() => { window.__FAKE_UID_DELAY = 150; });
+    const gone = async (id, label) => {
+      await page.waitForTimeout(900);
+      const r = await page.evaluate(id => ({
+        task: (window.__FAKE_DB.tasks || []).some(x => x.id === id),
+        arch: (window.__FAKE_DB.archive || []).some(x => x.id === id),
+        mem: !!Data.findItem(id),
+      }), id);
+      expect(!r.task && !r.mem, `${label}: completed id gone from tasks (db ${r.task}, memory ${r.mem})`);
+      expect(r.arch, `${label}: archive row written`);
+    };
+    const fmt = ds => new Date(ds + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '');
+    const hint = () => page.textContent('#ol-entry-today .ol-keyhint');
+
+    // Check it off today (early, Offered pinned ✓ path) → no prompt; the next occurrence
+    // is the one after the due date, and the bar flashes it.
     await page.evaluate(id => App.completeRecurringToday(id), t.id);
-    await page.waitForSelector('#rc-date');
-    const sugg = await page.inputValue('#rc-date');
-    expect(sugg === nextDue, `confirm pre-fill ${sugg} = ${nextDue} (after due ${firstDue}, not before)`);
-    await page.click('.rc-modal .btn-save');
+    expect(await page.evaluate(() => document.getElementById('modal-root').innerHTML.trim() === ''), 'no confirm prompt');
+    expect((await hint()).includes('↻ next: ' + fmt(nextDue)), 'flash: ' + await hint());
     const next = await page.evaluate(() => Data.get().tasks.filter(x => x.title === 'Neuro consult data'));
     expect(next.length === 1 && next[0].id !== t.id, 'one live occurrence, a new one');
     expect(next[0].dueDate === nextDue && JSON.stringify(next[0].recurrenceNth) === '[2,4]', 'next occurrence: ' + JSON.stringify(next[0]));
     expect(next[0].recurrenceLastCompletedAt === today, 'last completed = today');
+    expect(next[0].recurrenceLeadDays === 1, 'lead days kept: ' + next[0].recurrenceLeadDays);
+    await gone(t.id, 'anchored ✓');
+
+    // Today ✓ on an anchored task with no rule → next occurrence undated (Whenever).
+    const mk = (id, extra) => page.evaluate(([id, extra]) => Data.upsertTask({ id, type: 'standalone', status: 'recurring',
+      notes: '', tags: [], dateAdded: Data.localToday(), todayDate: Data.localToday(), todayOrder: 1, ...extra }), [id, extra]);
+    await mk('tnorule', { title: 'No rule thing', recurrence: 'anchored', recurrenceSeriesId: 'snorule', dueDate: today, recurrenceLeadDays: 2 });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => App.olDone('tnorule'));
+    await page.waitForTimeout(300);
+    const nr = await page.evaluate(() => Data.get().tasks.find(x => x.recurrenceSeriesId === 'snorule'));
+    expect(nr && nr.id !== 'tnorule' && !nr.dueDate && nr.recurrenceLeadDays === 2 && nr.recurrenceLastCompletedAt === today, 'undated next: ' + JSON.stringify(nr));
+    expect((await hint()).includes('↻ next: no date yet'), 'flash undated: ' + await hint());
+    await gone('tnorule', 'no-rule Today ✓');
+
+    // Rolling ✓ → gone from tasks too.
+    await mk('troll', { title: 'Water plants', recurrence: 'rolling', recurrenceSeriesId: 'sroll', recurrenceIntervalN: 5, recurrenceIntervalUnit: 'days', scheduledDate: today });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => App.olDone('troll'));
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => Data.get().tasks.some(x => x.recurrenceSeriesId === 'sroll' && x.id !== 'troll')), 'rolling spawned');
+    await gone('troll', 'rolling ✓');
+
+    // Focus Done on an anchored task (the path that hit the live bug: upsertTask → archive).
+    await mk('tfocus', { title: 'Mortality review', recurrence: 'anchored', recurrenceSeriesId: 'sfocus', recurrenceWeekdays: [1], dueDate: today });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => App.startTask('tfocus'));
+    await page.waitForTimeout(200);
+    await page.evaluate(() => App.markDoingDone());
+    expect(await page.evaluate(() => document.getElementById('modal-root').innerHTML.trim() === ''), 'no prompt after Focus Done');
+    const fn = await page.evaluate(() => Data.get().tasks.find(x => x.recurrenceSeriesId === 'sfocus'));
+    const nextTue = (() => { const d = new Date(today + 'T00:00:00'); do d.setDate(d.getDate() + 1); while (d.getDay() !== 2); return ymd(d); })();
+    expect(fn && fn.dueDate === nextTue && fn.recurrenceLastCompletedAt === today, 'focus next: ' + JSON.stringify(fn));
+    expect((await page.textContent('#focus-meta')).includes('↻ next: ' + fmt(nextTue)), 'handoff shows next: ' + await page.textContent('#focus-meta'));
+    await page.evaluate(() => App.focusBackToToday());
+    await gone('tfocus', 'Focus Done');
+
+    // Backdated "Mark complete…" → the next date counts from the backdated day.
+    const back = (() => { const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() - 10); return ymd(d); })();
+    await mk('tback', { title: 'Prep ops meeting', recurrence: 'anchored', recurrenceSeriesId: 'sback', recurrenceMonthDay: 1,
+      dueDate: (() => { const d = new Date(back + 'T00:00:00'); d.setDate(d.getDate() - 1); return ymd(d); })(), todayDate: '' });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => App.openRecurLogDate('tback'));
+    await page.fill('#rld-date', back);
+    await page.click('.rc-modal .btn-save');
+    const bn = await page.evaluate(() => Data.get().tasks.find(x => x.recurrenceSeriesId === 'sback'));
+    const exp1st = (() => { const d = new Date(back + 'T00:00:00'); return ymd(new Date(d.getFullYear(), d.getMonth() + 1, 1)); })();
+    expect(bn && bn.dueDate === exp1st && bn.recurrenceLastCompletedAt === back, `backdated next ${bn && bn.dueDate} = ${exp1st}`);
+    expect(await page.evaluate(id => Data.get().archive.find(a => a.id === id).archivedAt, 'tback') === back, 'archived on the backdated day');
+    await gone('tback', 'backdated');
+    await page.evaluate(() => { window.__FAKE_UID_DELAY = 0; });
 
     // Turning the nth chips off → every Monday (today's behavior).
     await page.evaluate(id => App.openRecurringModal(id), next[0].id);
@@ -79,3 +149,19 @@ module.exports = {
     console.log('  nth-recur assertions passed');
   },
 };
+
+// --mobile: phone ✓ on an anchored task → toast with the next date, no sheet, row gone.
+async function phone(page) {
+  const expect = (c, m) => { if (!c) throw new Error('assert: ' + m); };
+  await page.evaluate(() => { window.__FAKE_UID_DELAY = 150; });
+  const today = await page.evaluate(() => Data.localToday());
+  await page.evaluate(t => { Data.upsertTask({ id: 'tph', type: 'standalone', status: 'recurring', title: 'Phone anchored', notes: '', tags: [],
+    dateAdded: t, todayDate: t, todayOrder: 1, recurrence: 'anchored', recurrenceSeriesId: 'sph', recurrenceMonthDay: 15, dueDate: t }); App._phDone('tph'); }, today);
+  await page.waitForTimeout(400);
+  const toast = await page.textContent('.ph-toast');
+  expect(/Done · ↻ next: \w{3} \w{3} 15/.test(toast), 'phone toast: ' + toast);
+  expect(await page.evaluate(() => document.getElementById('modal-root').innerHTML.trim() === ''), 'no sheet');
+  await page.waitForTimeout(900);
+  expect(!(await page.evaluate(() => window.__FAKE_DB.tasks.some(x => x.id === 'tph'))), 'phone: gone from tasks');
+  console.log('  nth-recur (phone) assertions passed');
+}

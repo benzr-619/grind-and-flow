@@ -43,7 +43,12 @@
         from: q,
         auth: {
           getSession: async () => ({ data: { session }, error: null }),
-          getUser: async () => ({ data: { user: session.user } }),
+          // window.__FAKE_UID_DELAY (ms) simulates the real network round trip — the
+          // delay that let an upsert land after a delete before writes were queued per row.
+          getUser: async () => {
+            if (window.__FAKE_UID_DELAY) await new Promise(r => setTimeout(r, window.__FAKE_UID_DELAY));
+            return { data: { user: session.user } };
+          },
           onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
           signOut: async () => {},
         },

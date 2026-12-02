@@ -36,7 +36,7 @@
 6. Flow: clock counts up past 5:00 with no chime/notification/ring; End flow → 05:00 counting down.
 7. Let a work segment end → ring nudge + chime; wait a few minutes; **Skip** → next work segment; Done → window closes, Today flashes "✓ title · Nm" with the overrun included.
 8. With the window focused: Space pauses, Esc = Back to Today, ⌥Enter = Done, ⌥W = flow. From Today: ⌥Enter / ⌥W / ⌥F work; Space/Esc behave normally in the bar.
-9. Recurring anchored task Done from the window → the confirm prompt appears on the main window.
+9. Recurring anchored task Done from the window → no prompt; Today flashes "✓ title · Nm · ↻ next: <date>" and the task is gone after a reload.
 
 ---
 

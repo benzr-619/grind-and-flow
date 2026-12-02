@@ -83,10 +83,9 @@ const App = (() => {
     return _ymd(d);
   }
 
-  // Suggests the next due date for an anchored task, used to pre-fill the completion
-  // confirm prompt. Prefers the optional default rule (weekdays, optionally only the
-  // nth weeks of the month via recurrenceNth; or a month day); falls back to the
-  // just-completed task's own due date as a starting nudge (never a hard rule).
+  // The next due date for an anchored task, from its rule (weekdays, optionally only
+  // the nth weeks of the month via recurrenceNth; or a month day). No rule → '' (the
+  // next occurrence is undated and sits under Whenever until it's dated by hand).
   // The rule's search starts after the LATER of the completion date and the current
   // due date (2026-11-26): finishing a date-anchored task early never re-suggests the
   // same occurrence. (Rolling tasks count from the completion date — _nextRollingDate.)
@@ -104,15 +103,13 @@ const App = (() => {
         if (d > start) return d;
       }
     }
-    return item.dueDate || fromDateStr;
+    return '';
   }
 
-  // Spawns the next occurrence of a recurring task on completion. Rolling occurrences
-  // are created silently (fully deterministic — completion date + interval). Anchored
-  // occurrences pop a small non-blocking confirm prompt for the next due date + lead
-  // time; dismissing it without confirming still creates the occurrence using the
-  // pre-filled suggestion (a series is never silently dropped). Both land in status
-  // 'recurring' — the permanent home for recurring tasks (see the Recurring column).
+  // Spawns the next occurrence of a recurring task on completion and returns it (or
+  // null). Rolling: completion date + interval. Anchored (2026-12-01 — no confirm
+  // prompt): the next date from the rule (_nextAnchoredSuggestedDate), lead days kept;
+  // no rule → undated. Both land in status 'recurring'.
   function _maybeSpawnRecurrence(item, completionDateStr) {
     if (!item.recurrence || item.type === 'project') return;
     const seriesId = item.recurrenceSeriesId || item.id;
@@ -146,83 +143,32 @@ const App = (() => {
       // set on every spawn regardless of whether the series uses an alternating pair,
       // not a per-side field. Kept for history and surfaced on the card (see
       // _renderRecurringCard); due/overdue state is driven by scheduledDate directly
-      // (see _recurDueState). Anchored sets the same field via _recurConfirmSave/
-      // _recurConfirmDismiss below, off the completionDateStr threaded through
-      // _openRecurConfirm — both recurrence kinds populate it now.
-      Data.upsertTask({ ...baseNew, ...swapFields, dueDate: '', scheduledDate: nextDate, recurrenceLastCompletedAt: completionDateStr });
-      return;
+      // (see _recurDueState). Anchored sets it too, below.
+      const next = { ...baseNew, ...swapFields, dueDate: '', scheduledDate: nextDate, recurrenceLastCompletedAt: completionDateStr };
+      Data.upsertTask(next);
+      return next;
     }
     if (item.recurrence === 'anchored') {
-      const suggested = _nextAnchoredSuggestedDate(item, completionDateStr);
-      _openRecurConfirm(baseNew, suggested, item.recurrenceLeadDays ?? 0, completionDateStr);
+      const next = { ...baseNew, dueDate: _nextAnchoredSuggestedDate(item, completionDateStr), scheduledDate: '',
+        recurrenceLeadDays: item.recurrenceLeadDays ?? 0, recurrenceLastCompletedAt: completionDateStr };
+      Data.upsertTask(next);
+      return next;
     }
+    return null;
   }
 
-  // ── Anchored-recurrence completion prompt ──
-  let _recurConfirmState = null; // { baseNew, suggestedDate, suggestedLead, completionDateStr }
-
-  function _openRecurConfirm(baseNew, suggestedDate, suggestedLead, completionDateStr) {
-    _recurConfirmState = { baseNew, suggestedDate, suggestedLead: suggestedLead || 0, completionDateStr };
-    const root = document.getElementById('modal-root');
-    if (_isMobile()) {
-      root.innerHTML = `
-        <div class="bs-overlay" onclick="App._recurConfirmDismiss()">
-          <div class="bottom-sheet m-detail-sheet" onclick="event.stopPropagation()">
-            <div class="bs-handle-row"><div class="bs-handle"></div></div>
-            <div class="bs-title">Next occurrence</div>
-            <div class="bs-section m-detail-recur-note">"${esc(baseNew.title)}" — pick the next due date, or keep the suggestion.</div>
-            <div class="bs-section"><label class="bs-label">Next due date</label>
-              <input type="date" class="bs-date-input" id="rc-date" value="${suggestedDate}" /></div>
-            <div class="bs-section"><label class="bs-label">Lead time (days)</label>
-              <input type="number" class="bs-date-input" id="rc-lead" min="0" value="${suggestedLead || 0}" /></div>
-            <div class="bs-footer m-sheet-quick">
-              <button class="m-sheet-qbtn" onclick="App._recurConfirmDismiss()">Use suggestion</button>
-              <button class="m-sheet-qbtn m-qa-complete" onclick="App._recurConfirmSave()">Confirm</button>
-            </div>
-          </div>
-        </div>`;
-      return;
-    }
-    root.innerHTML = `
-      <div class="rc-overlay" onclick="App._recurConfirmDismiss()">
-        <div class="rc-modal" onclick="event.stopPropagation()">
-          <div class="rc-title">Schedule the next occurrence</div>
-          <div class="rc-sub">"${esc(baseNew.title)}" — pick the next due date, or keep the suggestion.</div>
-          <div class="fg"><label class="modal-label">Next due date</label>
-            <input type="date" class="modal-input" id="rc-date" value="${suggestedDate}" /></div>
-          <div class="fg"><label class="modal-label">Lead time (days before due to flag as due-soon)</label>
-            <input type="number" class="modal-input" id="rc-lead" min="0" value="${suggestedLead || 0}" /></div>
-          <div class="modal-footer">
-            <div></div>
-            <div class="modal-footer-right">
-              <button class="btn-close" onclick="App._recurConfirmDismiss()">Use suggestion</button>
-              <button class="btn-save" onclick="App._recurConfirmSave()">Confirm</button>
-            </div>
-          </div>
-        </div>
-      </div>`;
+  // "↻ next: Tue Dec 8" for an anchored spawn (undated → "↻ next: no date yet"); '' otherwise.
+  function _recurNextNote(next) {
+    if (!next || next.recurrence !== 'anchored') return '';
+    if (!next.dueDate) return '↻ next: no date yet';
+    const d = new Date(next.dueDate + 'T00:00:00');
+    return '↻ next: ' + d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '');
   }
-
-  function _recurConfirmSave() {
-    if (!_recurConfirmState) return;
-    const { baseNew, suggestedDate, suggestedLead, completionDateStr } = _recurConfirmState;
-    const dateVal = document.getElementById('rc-date')?.value || suggestedDate;
-    const leadVal = Math.max(0, +(document.getElementById('rc-lead')?.value ?? suggestedLead) || 0);
-    Data.upsertTask({ ...baseNew, dueDate: dateVal, scheduledDate: '', recurrenceLeadDays: leadVal, recurrenceLastCompletedAt: completionDateStr });
-    _recurConfirmState = null;
-    document.getElementById('modal-root').innerHTML = '';
-    renderBoard();
-  }
-
-  // Dismissing (backdrop click or "Use suggestion") still creates the occurrence with
-  // the pre-filled defaults — a recurring series should never be silently dropped.
-  function _recurConfirmDismiss() {
-    if (!_recurConfirmState) return;
-    const { baseNew, suggestedDate, suggestedLead, completionDateStr } = _recurConfirmState;
-    Data.upsertTask({ ...baseNew, dueDate: suggestedDate, scheduledDate: '', recurrenceLeadDays: suggestedLead, recurrenceLastCompletedAt: completionDateStr });
-    _recurConfirmState = null;
-    document.getElementById('modal-root').innerHTML = '';
-    renderBoard();
+  // Desktop: a flash on the current view's entry bar. Phone: a toast.
+  function _recurNextShow(msg) {
+    if (!msg) return;
+    if (_isMobile()) _phToast(msg);
+    else if (olView === 'today' || olView === 'everything') _olFlash(olView, msg, 3200);
   }
 
   // At local midnight, re-render so Today starts as a fresh page (no rollover job —
@@ -308,16 +254,17 @@ const App = (() => {
     const item = Data.findItem(id);
     if (!item || item.status !== 'recurring') return;
     const pos = Data.todayPosition(id); // before the spawn/archive change anything
-    _maybeSpawnRecurrence(item, dateStr);
+    const next = _maybeSpawnRecurrence(item, dateStr);
     Data.logEvent(id, 'done', null, pos);
     Data.archiveItemWithDate(id, dateStr);
     renderBoard();
+    return next;
   }
 
-  function completeRecurringToday(id) { _completeRecurring(id, _today()); }
+  function completeRecurringToday(id) { _recurNextShow(_recurNextNote(_completeRecurring(id, _today()))); }
 
   // "Log a different date" — for when a completion was forgotten and needs
-  // backdating. Small non-blocking overlay, same pattern as _openRecurConfirm.
+  // backdating. Small non-blocking overlay (.rc-*).
   let _recurLogDateId = null;
   function openRecurLogDate(id) {
     const item = Data.findItem(id); if (!item) return;
@@ -349,7 +296,7 @@ const App = (() => {
     const id = _recurLogDateId;
     _recurLogDateId = null;
     document.getElementById('modal-root').innerHTML = '';
-    _completeRecurring(id, dateVal);
+    _recurNextShow(_recurNextNote(_completeRecurring(id, dateVal)));
   }
 
   // ── Focus surfaces (2026-11-27) ──
@@ -691,18 +638,19 @@ const App = (() => {
     const r = _endFocusSession(item);
     Data.upsertTask(item);
     const extra = r.flow ? { flow: true } : {};
+    let nextNote = '';
     if (item.status === 'recurring') {
       const pos = Data.todayPosition(id);
-      _maybeSpawnRecurrence(item, Data.localToday());
+      nextNote = _recurNextNote(_maybeSpawnRecurrence(item, Data.localToday()));
       Data.logEvent(id, 'done', r.mins || null, { ...pos, ...extra }, r.secs || null);
       Data.archiveItemWithDate(id, Data.localToday());
     } else {
       Data.completeTask(id, { minutes: r.mins, seconds: r.secs, meta: extra });
     }
     _focusId = null; _focusStartEventId = null;
-    const note = `✓ ${item.title}${r.mins ? ` · ${r.mins}m` : ''}`;
+    const note = `✓ ${item.title}${r.mins ? ` · ${r.mins}m` : ''}${nextNote ? ' · ' + nextNote : ''}`;
     if (overlay) {
-      _focusHandoff = { doneTitle: item.title, minutes: r.mins };
+      _focusHandoff = { doneTitle: item.title, minutes: r.mins, next: nextNote };
     } else {
       _focusSurface = null;
       closeFocusPip();
@@ -724,7 +672,7 @@ const App = (() => {
     const h = _focusHandoff;
     meta.innerHTML = `
       <p class="fmeta-label">Done</p>
-      <p class="fmeta-title">✓ ${esc(h.doneTitle)}${h.minutes ? ` · ${h.minutes}m` : ''}</p>`;
+      <p class="fmeta-title">✓ ${esc(h.doneTitle)}${h.minutes ? ` · ${h.minutes}m` : ''}</p>${h.next ? `<p class="fmeta-sub">${esc(h.next)}</p>` : ''}`;
     controls.innerHTML = `
       <div class="orb-controls">
         <button class="oc-btn" data-sc="back" onclick="App.focusBackToToday()">Back to Today</button>
@@ -1390,7 +1338,7 @@ const App = (() => {
     const t = Data.findItem(id); if (!t) return;
     const li = document.querySelector(`.ph-row[data-id="${id}"]`);
     const go = () => {
-      if (t.status === 'recurring') { _completeRecurring(id, Data.localToday()); _phToast('Done'); return; }
+      if (t.status === 'recurring') { const n = _recurNextNote(_completeRecurring(id, Data.localToday())); _phToast(n ? 'Done · ' + n : 'Done'); return; }
       const snap = JSON.parse(JSON.stringify(t));
       Data.completeTask(id);
       renderBoard();
@@ -1700,9 +1648,11 @@ const App = (() => {
     const t = Data.findItem(id); if (!t) return;
     if (id === _focusId) { markDoingDone(); return; } // ticking off the task in Focus = Done
     _olLeave(id, () => {
-      if (t.status === 'recurring') _completeRecurring(id, Data.localToday());
+      let note = '';
+      if (t.status === 'recurring') note = _recurNextNote(_completeRecurring(id, Data.localToday()));
       else Data.completeTask(id);
       renderBoard();
+      _recurNextShow(note);
     });
   }
   function olSendBack(id) { _olLeave(id, () => { Data.sendBack(id); renderBoard(); }); }
@@ -2754,7 +2704,7 @@ const App = (() => {
     init,
     // Recurring
     openRecurringModal, _recurModalSetType, _recurModalToggleRule, _recurModalRuleTypeChange, _recurModalDaysChanged, _recurModalToggleAlt,
-    _closeRecurModal, _saveRecurModal, _recurConfirmSave, _recurConfirmDismiss,
+    _closeRecurModal, _saveRecurModal,
     completeRecurringToday, openRecurLogDate, _closeRecurLogDate, _confirmRecurLogDate,
     _showDelConfirm, _resetDelZone, _deleteItem,
     // Focus
