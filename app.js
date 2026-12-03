@@ -2097,7 +2097,8 @@ const App = (() => {
         ${rows.map(r => `<div class="lg-row${r.block ? ' lg-block' : ''}" data-id="${r.id}">
           <span class="lg-mk" aria-hidden="true">${r.open ? '' : r.block ? '' : '✓'}</span>
           <span class="lg-t">${esc(r.title)}${r.open ? ' <span class="lg-open">· still open</span>' : r.block ? ' <span class="lg-open">· block</span>' : ''}</span>
-          <span class="lg-a">${esc(r.area)}</span>
+          ${r.open ? `<span class="lg-a">${esc(r.area)}</span>`
+            : `<button type="button" class="lg-a lg-a-edit${r.area ? '' : ' lg-a-none'}" id="lg-a-${r.id}" title="Edit area" onclick="App.logEditArea('${r.id}')">${r.area ? esc(r.area) : 'no area'}</button>`}
           ${r.open ? `<span class="lg-m">${_logFmtMin(r.m)}</span>`
             : `<button type="button" class="lg-m lg-m-edit" id="lg-m-${r.id}" title="Edit time" onclick="App.logEditMin('${r.id}')">${_logFmtMin(r.m)}</button>`}
           ${r.open ? '<span class="lg-acts"></span>' : `<span class="lg-acts" id="lg-acts-${r.id}">
@@ -2168,6 +2169,46 @@ const App = (() => {
     inp.addEventListener('blur', () => finish(true));
     btn.replaceWith(inp);
     inp.focus(); inp.select();
+  }
+  // Inline area edit (2026-12-02): the area on a finished row / block opens a small chip
+  // picker (Data.AREAS + none). A pick saves straight away; Esc or a click outside cancels.
+  let _lgAreaClose = null;
+  function logEditArea(id) {
+    if (_lgAreaClose) _lgAreaClose();
+    const btn = document.getElementById('lg-a-' + id); if (!btn) return;
+    const row = btn.closest('.lg-row'); if (!row) return;
+    const a = (Data.get().archive || []).find(x => x.id === id); if (!a) return;
+    const cur = a.area || '';
+    const pick = document.createElement('div');
+    pick.className = 'lg-apick'; pick.setAttribute('role', 'menu');
+    pick.style.left = btn.offsetLeft + 'px';
+    pick.style.top = (btn.offsetTop + btn.offsetHeight + 4) + 'px';
+    pick.innerHTML = [...Data.AREAS, ''].map(v =>
+      `<button type="button" class="ol-chip${v === cur ? ' on' : ''}" data-area="${v}">${v ? esc(v) : 'none'}</button>`).join('');
+    const close = () => {
+      document.removeEventListener('mousedown', outside, true);
+      document.removeEventListener('keydown', onKey, true);
+      pick.remove(); row.classList.remove('lg-picking');
+      if (_lgAreaClose === close) _lgAreaClose = null;
+    };
+    const outside = e => { if (!pick.contains(e.target) && e.target !== btn) close(); };
+    const onKey = e => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault(); e.stopPropagation(); close(); btn.focus();
+    };
+    pick.addEventListener('click', e => {
+      const b = e.target.closest('button[data-area]'); if (!b) return;
+      close();
+      if (b.dataset.area !== cur) Data.setArchiveArea(id, b.dataset.area || null);
+      renderBoard();
+    });
+    document.addEventListener('mousedown', outside, true);
+    document.addEventListener('keydown', onKey, true);
+    _lgAreaClose = close;
+    row.classList.add('lg-picking');
+    row.appendChild(pick);
+    const first = pick.querySelector('.on') || pick.querySelector('button');
+    if (first) first.focus();
   }
   // ── Everything (zoom out) — Prompt 5 ──
   // Every open task, recurring task and idea floats in labeled clusters. Regroup by
@@ -2754,7 +2795,7 @@ const App = (() => {
     olGo, olDone, olSendBack, olPull, olStart, olOpenDetail, olCloseDetail, olHideOffer, olShowOffer, olOfferAll, olQuick,
     _olDragStart, _olDragEnd, _olListDragOver, _olDrop, _olKey, _olInput, _olChip, _olDupKeep, _olDupOpen,
     evMode, _evCanvasClick, _odSet, _odToday, _odMakeTask, _odDelAsk, _odDel,
-    logWeek, logRestore, logEditMin, logDelAsk, logDel,
+    logWeek, logRestore, logEditMin, logEditArea, logDelAsk, logDel,
     // Phone
     _phSave, _phWhen, _phPickDate, _phArea, _phQuick, _phDone, _phTouchStart, _phTouchMove, _phTouchEnd,
   };

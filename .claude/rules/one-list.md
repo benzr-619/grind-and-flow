@@ -126,3 +126,9 @@ A quick task = `tasks.effort = 'S'` (column existed unused; check allows S/M/L �
 - **Everything:** `_evMode = 'size'` → Quick · Everything else · Ideas (recurring goes by its flag).
 - Phone: see [mobile.md](./mobile.md).
 - Check: `dev/scenarios/quick.cjs` (+ `--mobile`); parser block in `dev/parse.test.js`. `blocks.cjs` lists the step-2 chips, so it changes when `_OL_WHEN_HINTS` does.
+
+## Log area edit (2026-12-02)
+- Every finished row and block in the Log shows its area as `.lg-a-edit` (`#lg-a-{id}`); null shows a faint "no area" (`.lg-a-none`, transparent until row hover/focus). Click → `logEditArea(id)` puts a small chip picker `.lg-apick` (the `.ol-chip`s for `Data.AREAS` + none, current one `.on`) under it. A pick saves at once → `Data.setArchiveArea(id, area|null)` → `renderBoard()`, so the week and by-area totals update (a row leaves "No area"). Esc (capture-phase keydown, stopped so nothing else sees it) or a mousedown outside closes it with no write; picking the current area writes nothing. One picker at a time (`_lgAreaClose`). "Still open" rows keep a plain `.lg-a` span (not editable, same as minutes).
+- `Data.setArchiveArea(archiveId, area)`: optimistic on `_state.archive`, then `_syncA` (so it goes through `_inOrder`). Writes only `AREAS` values or null (`archive.area` has no check constraint). Never touches `task_events`. No migration.
+- Layout fix: the hover actions `.lg-acts` sat at `right: 70px`, right over the area column, so they hid the area on hover. They're now at `right: 152px` (left of the area), and hidden while the picker is open (`.lg-picking`).
+- Check: `dev/scenarios/log-area.cjs` (block 45m + done 20m with no area → AMD / Clinical → fake DB rows + totals → Esc / outside click / same area: no archive write → none → "No area" again; still-open rows have no editors; minute edit still moves the area total).

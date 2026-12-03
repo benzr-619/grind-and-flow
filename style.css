@@ -788,7 +788,14 @@ body.kbd-hints .ol-start[data-sc] { opacity: 1; } /* the ⌥S hold-hint shows it
 .lg-m-edit { padding: 0; border: 0; background: transparent; font-family: inherit; cursor: text; text-decoration: underline dashed transparent; text-underline-offset: 4px; }
 .lg-row:hover .lg-m-edit, .lg-m-edit:focus-visible { text-decoration-color: var(--ol-faint); }
 .lg-m-input { box-sizing: border-box; padding: 0 2px; font-family: inherit; border: 0; border-bottom: 1px solid var(--ol-ink-2); background: transparent; outline: none; }
-.lg-acts { position: absolute; right: 70px; top: 6px; display: flex; gap: 8px; align-items: center; padding-left: 12px; background: var(--ol-bg); opacity: 0; transition: opacity .15s; }
+.lg-a-edit { padding: 2px 0 0; border: 0; background: transparent; font-family: inherit; text-align: left; cursor: pointer; text-decoration: underline dashed transparent; text-underline-offset: 4px; align-self: flex-start; }
+.lg-row:hover .lg-a-edit, .lg-a-edit:focus-visible, .lg-picking .lg-a-edit { text-decoration-color: var(--ol-faint); }
+.lg-a-none { color: transparent; }
+.lg-row:hover .lg-a-none, .lg-a-none:focus-visible, .lg-picking .lg-a-none { color: var(--ol-faint); }
+.lg-apick { position: absolute; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; max-width: 300px; padding: 8px; background: var(--ol-surface); border: 1px solid var(--ol-line); border-radius: 8px; box-shadow: 0 6px 18px rgba(23,23,23,.08); font-family: var(--font-ol); }
+.lg-apick .ol-chip { font-family: inherit; cursor: pointer; }
+.lg-row.lg-picking .lg-acts, .lg-row.lg-picking:hover .lg-acts { opacity: 0; pointer-events: none; }
+.lg-acts { position: absolute; right: 152px; top: 6px; display: flex; gap: 8px; align-items: center; padding-left: 12px; background: var(--ol-bg); opacity: 0; transition: opacity .15s; }
 .lg-row:hover .lg-acts, .lg-acts:focus-within, .lg-acts.asking { opacity: 1; }
 
 /* ── Inline detail popover ── */

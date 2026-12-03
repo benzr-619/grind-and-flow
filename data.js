@@ -508,6 +508,17 @@ const Data = (() => {
     setEventMinutes(done.id, Math.round(secs / 60) || null, secs);
   }
 
+  // Inline Log edit (2026-12-02): set a finished row's / block's area. Only AREAS values
+  // or null are written (archive.area has no check constraint). task_events untouched.
+  function setArchiveArea(archiveId, area) {
+    const a = _state.archive.find(x => x.id === archiveId); if (!a) return null;
+    const v = AREAS.includes(area) ? area : null;
+    if ((a.area || null) === v) return a;
+    a.area = v;
+    _syncA(a);
+    return a;
+  }
+
   // ── Selectors ──
   function todayList() {
     const t = localToday();
@@ -524,7 +535,7 @@ const Data = (() => {
     setClient, load, get, findItem,
     upsertTask, deleteItem, archiveItemWithDate, restoreFromArchive, deleteFromArchive,
     AREAS, localToday, addTask, pullToToday, sendBack, reorderToday, completeTask, logEvent, setEventMinutes, patchEventMeta,
-    todayPosition, snapshotPriorDay, logEntry, setLoggedSeconds,
+    todayPosition, snapshotPriorDay, logEntry, setLoggedSeconds, setArchiveArea,
     todayList, openTasks, recurringTasks, ideas, events,
   };
 })();
