@@ -1,7 +1,7 @@
 // app.js — Grind & Flow (One List, 2026-11-25)
 //
 // UI layer. Desktop: One List (Today · Offered · Everything · Log) rendered into #ol-view
-// by _renderOL(). Phone (≤640px): the bare stopgap in #mobile-app (_renderPhone()).
+// by _renderOL(). Phone (≤640px): Today + gestures + Plan sheet in #mobile-app (_renderPhone()).
 // Focus: the full-screen orb overlay #focus-zone (unchanged visual language).
 // All persistence goes through Data.* (data.js); entry-bar parsing is GFParse (parse.js).
 // See CLAUDE.md + .claude/rules/one-list.md.
@@ -1246,13 +1246,22 @@ const App = (() => {
     renderBoard();
   }
 
-  // ═══ Phone stopgap (Prompt 8) — deliberately bare; full phone design is future work ═══
-  // Numbered Today (tap circle or swipe right to complete, with undo), due recurring
-  // tasks, and a one-line capture pinned at the bottom with tap chips
-  // (asap / date… / soonish / idea | areas). No Everything, Log or Focus on the phone.
+  // ═══ Phone (≤640px) — Today + gestures + Plan sheet (2026-12-07) ═══
+  // Numbered Today (same order as desktop, quiet line after 10, no start). Gestures on a
+  // row: swipe right = done, swipe left = not today (both with a 4s undo), long-press
+  // ~300ms then drag = reorder (Data.reorderToday, like desktop). A "Plan · N offered"
+  // handle opens a slide-up sheet with the same list as desktop's Offered (_olOffered);
+  // + adds to the end of Today through the desktop olPull path (same telemetry).
+  // The one-line capture with tap chips stays at the bottom until the floating + lands.
+  // See .claude/rules/mobile.md.
   const _ph = { when: null, dueDate: '', area: null, quick: false };
-  let _phSwipe = null;
-  let _phUndo = null;
+  let _phGest = null;          // the row gesture in progress (see _phTouchStart)
+  let _phUndo = null;          // toast timer
+  let _phSheetOpen = false;    // Plan sheet
+  let _phOfferAll = false;     // "+ n more" in the sheet
+  let _phSheetDrag = null;     // sheet / handle drag in progress
+  const PH_LONG_MS = 300, PH_SLOP = 8, PH_COMMIT = 0.35;
+  const _phReduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function _renderPhone() {
     const root = document.getElementById('mobile-app');
@@ -1264,6 +1273,12 @@ const App = (() => {
           <button class="ph-signout" onclick="Auth.handleLogout()" aria-label="Sign out">sign out</button>
         </header>
         <div class="ph-scroll" id="ph-scroll"></div>
+        <div class="ph-dock">
+          <button type="button" class="ph-handle" id="ph-handle" aria-controls="ph-sheet" aria-expanded="false"
+            onclick="App._phSheetToggle()" ontouchstart="App._phSheetTouchStart(event,'handle')" ontouchmove="App._phSheetTouchMove(event)" ontouchend="App._phSheetTouchEnd(event)">
+            <span class="ph-grabber" aria-hidden="true"></span><span class="ph-handle-label"></span>
+          </button>
+        </div>
         <form class="ph-capture" onsubmit="event.preventDefault();App._phSave()">
           <div class="ph-cap-line">
             <label class="ol-sr" for="ph-input">Capture a task</label>
@@ -1272,26 +1287,121 @@ const App = (() => {
           </div>
           <div class="ph-chips" id="ph-chips"></div>
           <input type="date" id="ph-date-pick" class="ph-date-pick" tabindex="-1" aria-hidden="true" onchange="App._phPickDate(this.value)" />
-        </form>`;
+        </form>
+        <div class="ph-scrim" id="ph-scrim" onclick="App._phSheetToggle(false)"></div>
+        <section class="ph-sheet" id="ph-sheet" role="dialog" aria-label="Plan — offered for today" aria-hidden="true" inert>
+          <button type="button" class="ph-sheet-grab" onclick="App._phSheetToggle(false)"
+            ontouchstart="App._phSheetTouchStart(event,'sheet')" ontouchmove="App._phSheetTouchMove(event)" ontouchend="App._phSheetTouchEnd(event)">
+            <span class="ph-grabber" aria-hidden="true"></span>
+            <span class="ph-sheet-title">Plan</span><span class="ph-sheet-sub" id="ph-sheet-sub"></span>
+          </button>
+          <div class="ph-sheet-body" id="ph-sheet-body"></div>
+        </section>`;
     }
     root.querySelector('.ph-date').textContent = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
     _phRenderChips();
     const today = Data.todayList();
-    const onToday = new Set(today.map(t => t.id));
-    const due = _recurDueList().filter(d => !onToday.has(d.item.id));
-    const row = (t, label, isRec) => `
-      <li class="ph-row" data-id="${t.id}"
-        ontouchstart="App._phTouchStart(event,'${t.id}')" ontouchmove="App._phTouchMove(event)" ontouchend="App._phTouchEnd(event)">
-        <span class="ph-num${isRec ? ' rec' : ''}">${label}</span>
-        <div class="ph-body"><div class="ph-title">${esc(t.title)}</div>${_olMeta(t) ? `<div class="ph-meta${isRec ? ' hot' : ''}">${esc(_olMeta(t))}</div>` : ''}</div>
-        <button class="ph-done" onclick="App._phDone('${t.id}')" aria-label="Done: ${esc(t.title)}"></button>
+    const row = (t, i) => `
+      ${i === 10 ? '<li class="ph-ten" aria-hidden="true"></li>' : ''}
+      <li class="ph-row${i >= 10 ? ' past-ten' : ''}" data-id="${t.id}" oncontextmenu="return false"
+        ontouchstart="App._phTouchStart(event,'${t.id}')" ontouchmove="App._phTouchMove(event)" ontouchend="App._phTouchEnd(event)" ontouchcancel="App._phTouchEnd(event,true)">
+        <div class="ph-under" aria-hidden="true"><span class="ph-u-done">✓ done</span><span class="ph-u-back">not today →</span></div>
+        <div class="ph-fg">
+          <span class="ph-num">${i + 1}</span>
+          <div class="ph-body"><div class="ph-title">${esc(t.title)}</div>${_olMeta(t) ? `<div class="ph-meta">${esc(_olMeta(t))}</div>` : ''}</div>
+          <button class="ph-done" onclick="App._phDone('${t.id}')" aria-label="Done: ${esc(t.title)}"></button>
+        </div>
       </li>`;
-    document.getElementById('ph-scroll').innerHTML = `
-      ${today.length ? `<ol class="ph-list">${today.map((t, i) => row(t, i + 1, false)).join('')}</ol>`
-        : `<p class="ph-empty">Nothing on Today. Pick on your computer, or capture below.</p>`}
-      ${due.length ? `<ol class="ph-list ph-due">${due.map(d => row(d.item, '↻', true)).join('')}</ol>` : ''}`;
+    document.getElementById('ph-scroll').innerHTML = today.length
+      ? `<ol class="ph-list" id="ph-list">${today.map(row).join('')}</ol>`
+      : `<p class="ph-empty">Nothing on Today yet. Open Plan below to pick.</p>`;
+    _phRenderSheet();
   }
 
+  // ── Plan sheet ──
+  function _phRenderSheet() {
+    const { pinned, ranked } = _olOffered();
+    const n = pinned.length + ranked.length;
+    const lab = document.querySelector('.ph-handle-label');
+    if (lab) lab.textContent = `Plan · ${n} offered`;
+    const sub = document.getElementById('ph-sheet-sub');
+    if (sub) sub.textContent = `${n} offered · ${Data.todayList().length} on Today`;
+    const body = document.getElementById('ph-sheet-body');
+    if (!body || !_phSheetOpen) return; // rows (and `offered` telemetry) only while it's open
+    const shown = _phOfferAll ? ranked : ranked.slice(0, Math.max(0, OFFER_LIMIT - pinned.length));
+    const more = ranked.length - shown.length;
+    _olLogOffered([...pinned, ...shown]);
+    const row = (o) => {
+      const t = o.item;
+      const why = [t.area, t.effort === 'S' ? 'quick' : '', o.why].filter(Boolean).join(' · ');
+      return `<div class="ph-off-row" data-id="${t.id}">
+        <button type="button" class="ph-add" onclick="App._phPull('${t.id}')" aria-label="Add to Today: ${esc(t.title)}">+</button>
+        <div class="ph-off-body"><div class="ph-off-title">${esc(t.title)}</div><div class="ph-off-why${o.hot ? ' hot' : ''}">${esc(why)}</div></div>
+        ${o.pinned ? `<button type="button" class="ph-off-check" onclick="App._phDone('${t.id}')" aria-label="Done: ${esc(t.title)}">✓</button>` : ''}
+      </div>`;
+    };
+    body.innerHTML = n
+      ? [...pinned, ...shown].map(row).join('')
+        + (more > 0 ? `<button type="button" class="ph-more" onclick="App._phOfferMore(true)">+ ${more} more</button>` : '')
+        + (_phOfferAll && ranked.length > OFFER_LIMIT ? `<button type="button" class="ph-more" onclick="App._phOfferMore(false)">show fewer</button>` : '')
+      : `<p class="ph-empty">Nothing waiting. Anything you capture lands here.</p>`;
+  }
+  function _phOfferMore(v) { _phOfferAll = v; _phRenderSheet(); }
+
+  function _phSheetToggle(open) {
+    if (_phSheetDrag && _phSheetDrag.moved) return; // the drag already decided (click after touchend)
+    _phSheetOpen = open === undefined ? !_phSheetOpen : !!open;
+    if (!_phSheetOpen) _phOfferAll = false;
+    const sheet = document.getElementById('ph-sheet');
+    const root = document.getElementById('mobile-app');
+    if (!sheet || !root) return;
+    sheet.style.transform = '';
+    root.classList.toggle('sheet-open', _phSheetOpen);
+    sheet.setAttribute('aria-hidden', String(!_phSheetOpen));
+    sheet.inert = !_phSheetOpen;
+    document.getElementById('ph-handle').setAttribute('aria-expanded', String(_phSheetOpen));
+    if (_phSheetOpen) document.getElementById('ph-sheet-body').scrollTop = 0;
+    _phRenderSheet();
+  }
+
+  // + in the sheet → end of Today (pullToToday appends), same meta/telemetry as desktop's
+  // olPull (rank read at tap time). The sheet stays open.
+  function _phPull(id) {
+    const meta = _olPullMeta(id, 'offered');
+    const el = document.querySelector(`.ph-off-row[data-id="${id}"]`);
+    const go = () => { Data.pullToToday(id, meta); renderBoard(); };
+    if (el && !_phReduced()) { el.classList.add('leaving'); setTimeout(go, 180); } else go();
+  }
+
+  // Drag the handle up to open, the sheet's top bar down to close. A plain tap falls
+  // through to the button's onclick (toggle).
+  function _phSheetTouchStart(e, from) {
+    const t = e.touches[0];
+    _phSheetDrag = { from, y: t.clientY, dy: 0, moved: false };
+  }
+  function _phSheetTouchMove(e) {
+    const d = _phSheetDrag; if (!d) return;
+    d.dy = e.touches[0].clientY - d.y;
+    if (!d.moved && Math.abs(d.dy) < PH_SLOP) return;
+    d.moved = true;
+    e.preventDefault();
+    if (d.from === 'sheet') document.getElementById('ph-sheet').style.transform = `translateY(${Math.max(0, d.dy)}px)`;
+  }
+  function _phSheetTouchEnd(e) {
+    const d = _phSheetDrag; if (!d) return;
+    if (d.moved) {
+      e.preventDefault(); // no click after a drag
+      const sheet = document.getElementById('ph-sheet');
+      _phSheetDrag = null;
+      if (d.from === 'handle' && d.dy < -30) _phSheetToggle(true);
+      else if (d.from === 'sheet' && d.dy > Math.min(140, sheet.offsetHeight * 0.2)) _phSheetToggle(false);
+      else sheet.style.transform = '';
+      return;
+    }
+    _phSheetDrag = null;
+  }
+
+  // ── Capture (unchanged until the floating + replaces it) ──
   function _phRenderChips() {
     const el = document.getElementById('ph-chips'); if (!el) return;
     const c = (label, on, call) => `<button type="button" class="ph-chip${on ? ' on' : ''}" onclick="${call}">${esc(label)}</button>`;
@@ -1334,21 +1444,49 @@ const App = (() => {
     });
     inp.value = ''; _ph.when = null; _ph.dueDate = ''; _ph.area = null; _ph.quick = false;
     _renderPhone();
-    _phToast(isIdea ? 'Idea saved — it\'s in Everything on your computer' : 'Saved — it\'s in Offered on your computer');
+    _phToast(isIdea ? 'Idea saved — it\'s in Everything on your computer' : 'Saved — it\'s in Plan');
     inp.focus();
   }
 
+  // ── Done / not today, both undoable ──
+  function _phLeave(id, dir, go) {
+    const li = document.querySelector(`.ph-row[data-id="${id}"], .ph-off-row[data-id="${id}"]`);
+    if (li && !_phReduced()) { li.classList.add('leaving', dir); setTimeout(go, 180); } else go();
+  }
+  // Same as desktop's ✓: recurring → _completeRecurring (spawns the next occurrence);
+  // else Data.completeTask. Undo puts the snapshot back (and removes the spawned
+  // occurrence); the logged `done` event stays, like before.
   function _phDone(id) {
     const t = Data.findItem(id); if (!t) return;
-    const li = document.querySelector(`.ph-row[data-id="${id}"]`);
-    const go = () => {
-      if (t.status === 'recurring') { const n = _recurNextNote(_completeRecurring(id, Data.localToday())); _phToast(n ? 'Done · ' + n : 'Done'); return; }
-      const snap = JSON.parse(JSON.stringify(t));
+    const snap = JSON.parse(JSON.stringify(t));
+    _phLeave(id, 'right', () => {
+      if (t.status === 'recurring') {
+        const next = _completeRecurring(id, Data.localToday());
+        const n = _recurNextNote(next);
+        _phToast(n ? 'Done · ' + n : 'Done', () => {
+          if (next) Data.deleteItem(next.id);
+          Data.deleteFromArchive(id); Data.upsertTask(snap); renderBoard();
+        });
+        return;
+      }
       Data.completeTask(id);
       renderBoard();
       _phToast('Done', () => { Data.deleteFromArchive(id); Data.upsertTask(snap); renderBoard(); });
-    };
-    if (li && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) { li.classList.add('leaving'); setTimeout(go, 180); } else go();
+    });
+  }
+  // Same as desktop's "not today →" (Data.sendBack). Undo restores the Today slot.
+  function _phSendBack(id) {
+    const t = Data.findItem(id); if (!t) return;
+    const was = { todayDate: t.todayDate, todayOrder: t.todayOrder };
+    _phLeave(id, 'left', () => {
+      Data.sendBack(id);
+      renderBoard();
+      _phToast('Not today', () => {
+        const x = Data.findItem(id); if (!x) return;
+        x.todayDate = was.todayDate; x.todayOrder = was.todayOrder;
+        Data.upsertTask(x); renderBoard();
+      });
+    });
   }
 
   function _phToast(msg, undo) {
@@ -1362,30 +1500,106 @@ const App = (() => {
     _phUndo = setTimeout(() => el.remove(), undo ? 4000 : 1800);
   }
 
-  // Swipe right ≥ 35% of the row to complete; vertical movement hands back to scrolling.
+  // ── Row gestures ──
+  // touchstart arms a PH_LONG_MS timer. Moving > PH_SLOP first decides: mostly vertical →
+  // hand back to native scrolling (gesture dropped), mostly horizontal → swipe. If the
+  // finger stays put until the timer fires → reorder mode (horizontal ignored, no scroll).
+  // Once decided, a gesture never turns into the other one.
   function _phTouchStart(e, id) {
+    if (e.touches.length > 1 || _phGest) { _phGestReset(); return; }
     const t = e.touches[0];
-    _phSwipe = { id, x: t.clientX, y: t.clientY, dx: 0, decided: false, el: e.currentTarget };
+    const li = e.currentTarget;
+    const g = _phGest = { id, li, fg: li.querySelector('.ph-fg'), x: t.clientX, y: t.clientY, dx: 0, dy: 0, mode: null };
+    g.timer = setTimeout(() => { if (_phGest === g && !g.mode) _phLiftStart(g); }, PH_LONG_MS);
   }
   function _phTouchMove(e) {
-    if (!_phSwipe) return;
+    const g = _phGest; if (!g) return;
     const t = e.touches[0];
-    const dx = t.clientX - _phSwipe.x, dy = t.clientY - _phSwipe.y;
-    if (!_phSwipe.decided) {
-      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-      if (Math.abs(dy) > Math.abs(dx)) { _phSwipe = null; return; }
-      _phSwipe.decided = true;
+    g.dx = t.clientX - g.x; g.dy = t.clientY - g.y;
+    if (!g.mode) {
+      if (Math.abs(g.dx) < PH_SLOP && Math.abs(g.dy) < PH_SLOP) return;
+      clearTimeout(g.timer);
+      if (Math.abs(g.dy) >= Math.abs(g.dx)) { _phGest = null; return; } // a scroll
+      g.mode = 'swipe';
+      g.li.classList.add('swiping');
     }
     e.preventDefault();
-    _phSwipe.dx = Math.max(0, dx);
-    _phSwipe.el.style.transform = `translateX(${_phSwipe.dx}px)`;
-    _phSwipe.el.classList.toggle('arming', _phSwipe.dx > _phSwipe.el.offsetWidth * 0.35);
+    if (g.mode === 'swipe') {
+      const w = g.li.offsetWidth;
+      g.fg.style.transform = `translateX(${g.dx}px)`;
+      g.li.classList.toggle('sw-right', g.dx > 0);
+      g.li.classList.toggle('sw-left', g.dx < 0);
+      g.li.classList.toggle('arming', Math.abs(g.dx) > w * PH_COMMIT);
+    } else if (g.mode === 'lift') _phLiftMove(g, t.clientY);
   }
-  function _phTouchEnd() {
-    const s = _phSwipe; _phSwipe = null;
-    if (!s || !s.decided) return;
-    if (s.dx > s.el.offsetWidth * 0.35) _phDone(s.id);
-    else { s.el.style.transform = ''; s.el.classList.remove('arming'); }
+  function _phTouchEnd(e, cancelled) {
+    const g = _phGest; if (!g) return;
+    clearTimeout(g.timer);
+    _phGest = null;
+    if (g.mode === 'swipe') {
+      const commit = !cancelled && Math.abs(g.dx) > g.li.offsetWidth * PH_COMMIT;
+      if (commit && g.dx > 0) { _phDone(g.id); return; }
+      if (commit && g.dx < 0) { _phSendBack(g.id); return; }
+      g.fg.style.transform = '';
+      g.li.classList.remove('swiping', 'sw-right', 'sw-left', 'arming');
+      return;
+    }
+    if (g.mode === 'lift') { if (e && e.cancelable) e.preventDefault(); _phLiftEnd(g, cancelled); }
+  }
+  function _phGestReset() {
+    const g = _phGest; _phGest = null;
+    if (g) { clearTimeout(g.timer); if (g.mode === 'lift') _phLiftEnd(g, true); }
+  }
+
+  // Long-press reorder: the row follows the finger; the others slide to open a gap.
+  // On release the new order goes through Data.reorderToday(ids, movedId) — the same
+  // call as desktop drag-reorder (logs `reordered` when the slot changed).
+  function _phLiftStart(g) {
+    g.mode = 'lift';
+    const rows = [...document.querySelectorAll('#ph-list .ph-row')];
+    g.rows = rows.map(li => { const r = li.getBoundingClientRect(); return { li, id: li.dataset.id, top: r.top, h: r.height }; });
+    g.from = g.rows.findIndex(r => r.id === g.id);
+    g.to = g.from;
+    g.scroll = document.getElementById('ph-scroll');
+    g.scroll0 = g.scroll.scrollTop;
+    g.li.classList.add('lifted');
+    document.getElementById('mobile-app').classList.add('reordering');
+    try { navigator.vibrate && navigator.vibrate(10); } catch (err) {}
+  }
+  function _phLiftMove(g, clientY) {
+    // gentle auto-scroll near the list's edges
+    const sr = g.scroll.getBoundingClientRect();
+    if (clientY < sr.top + 56) g.scroll.scrollTop -= 8;
+    else if (clientY > sr.bottom - 56) g.scroll.scrollTop += 8;
+    const scrolled = g.scroll.scrollTop - g.scroll0;
+    const dy = clientY - g.y + scrolled;
+    g.li.style.transform = `translateY(${dy}px)`;
+    const me = g.rows[g.from];
+    const mid = me.top + dy + me.h / 2;
+    let to = g.from;
+    g.rows.forEach((r, i) => {
+      if (i < g.from && mid < r.top + r.h / 2) to = Math.min(to, i);
+      if (i > g.from && mid > r.top + r.h / 2) to = Math.max(to, i);
+    });
+    g.to = to;
+    g.rows.forEach((r, i) => {
+      if (i === g.from) return;
+      const shift = (g.from < to && i > g.from && i <= to) ? -me.h : (to < g.from && i >= to && i < g.from) ? me.h : 0;
+      r.li.style.transform = shift ? `translateY(${shift}px)` : '';
+    });
+  }
+  function _phLiftEnd(g, cancelled) {
+    document.getElementById('mobile-app')?.classList.remove('reordering');
+    const changed = !cancelled && g.to !== g.from;
+    if (changed) {
+      const ids = g.rows.map(r => r.id).filter(x => x !== g.id);
+      ids.splice(g.to, 0, g.id);
+      Data.reorderToday(ids, g.id);
+      renderBoard();
+      return;
+    }
+    g.rows.forEach(r => { r.li.style.transform = ''; });
+    g.li.classList.remove('lifted');
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -2798,6 +3012,7 @@ const App = (() => {
     logWeek, logRestore, logEditMin, logEditArea, logDelAsk, logDel,
     // Phone
     _phSave, _phWhen, _phPickDate, _phArea, _phQuick, _phDone, _phTouchStart, _phTouchMove, _phTouchEnd,
+    _phSheetToggle, _phSheetTouchStart, _phSheetTouchMove, _phSheetTouchEnd, _phPull, _phOfferMore,
   };
 })();
 

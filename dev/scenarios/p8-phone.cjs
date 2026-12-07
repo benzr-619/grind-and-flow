@@ -1,4 +1,5 @@
-// Prompt 8 — phone stopgap (run with --mobile): numbered Today, due recurring, tap/swipe complete + undo, capture chips.
+// Prompt 8 — phone (run with --mobile): numbered Today, tap/swipe complete + undo, due recurring (in the Plan sheet since 2026-12-07), capture chips.
+// Gestures + Plan sheet in depth: phone-plan.cjs.
 const UID = '00000000-0000-0000-0000-000000000001';
 const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })();
 const T = (id, title, order, extra) => ({ id, type: 'standalone', title, status: 'open', date_added: today, tags: [], user_id: UID, today_date: today, today_order: order, area: 'AMD', ...extra });
@@ -11,9 +12,11 @@ module.exports = {
     const expect = (c, m) => { if (!c) throw new Error('assert: ' + m); };
     expect(await page.isVisible('#mobile-app'), 'phone visible');
     expect(!(await page.isVisible('#ol-app')), 'desktop hidden');
-    const nums = await page.$$eval('.ph-list:not(.ph-due) .ph-num', e => e.map(x => x.textContent));
+    const nums = await page.$$eval('.ph-list .ph-num', e => e.map(x => x.textContent));
     expect(nums.join() === '1,2,3', 'numbered: ' + nums);
-    expect((await page.textContent('.ph-due')).includes('Clean cat fountain'), 'due recurring shown');
+    await page.click('.ph-handle'); await page.waitForTimeout(300);
+    expect((await page.textContent('#ph-sheet')).includes('Clean cat fountain'), 'due recurring pinned in Plan');
+    await page.click('.ph-sheet-grab'); await page.waitForTimeout(300);
     await page.screenshot({ path: (process.env.SHOT_DIR || '.') + '/phone.png' });
     // tap circle → done, then undo
     await page.click('.ph-row[data-id="a"] .ph-done'); await page.waitForTimeout(300);
@@ -31,8 +34,10 @@ module.exports = {
     await page.waitForTimeout(400);
     expect(!(await page.$('.ph-row[data-id="b"]')), 'swiped done');
     // recurring circle
-    await page.click('.ph-row[data-id="r"] .ph-done'); await page.waitForTimeout(400);
-    expect(await page.evaluate(() => Data.recurringTasks().length) === 1 && !(await page.$('.ph-row[data-id="r"]')), 'recurring completed + respawned');
+    await page.click('.ph-handle'); await page.waitForTimeout(300);
+    await page.click('.ph-off-row[data-id="r"] .ph-off-check'); await page.waitForTimeout(400);
+    expect(await page.evaluate(() => Data.recurringTasks().length) === 1 && !(await page.$('.ph-off-row[data-id="r"]')), 'recurring completed + respawned');
+    await page.click('.ph-sheet-grab'); await page.waitForTimeout(300);
     // capture with chips
     await page.fill('#ph-input', 'Renew hospital badge');
     await page.click('.ph-chip >> text=asap');

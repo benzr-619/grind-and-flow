@@ -841,21 +841,36 @@ body.kbd-hints .ol-start[data-sc] { opacity: 1; } /* the ⌥S hold-hint shows it
   .ph-head { display: flex; justify-content: space-between; align-items: center; padding: calc(env(safe-area-inset-top, 0px) + 28px) 24px 12px; }
   .ph-date { font-size: 13px; color: var(--ol-grey); }
   .ph-signout { min-height: 44px; padding: 0 4px; font-size: 12px; color: var(--ol-faint); }
-  .ph-scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 24px 24px; }
+  .ph-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; padding: 0 24px 24px; }
   .ph-list { list-style: none; margin: 0; padding: 0; }
-  .ph-due { margin-top: 18px; padding-top: 6px; border-top: 1px solid var(--ol-line); }
-  .ph-row { display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 10px 0; background: var(--ol-bg); transition: transform .18s, opacity .18s; touch-action: pan-y; }
-  .ph-row.arming .ph-done { border-color: var(--ol-ink); background: var(--ol-ink); }
-  .ph-row.leaving { opacity: 0; transform: translateX(40%) !important; }
   .ph-num { width: 22px; flex: none; text-align: right; font-size: 24px; font-weight: 300; font-variant-numeric: tabular-nums; }
-  .ph-num.rec { font-size: 16px; color: var(--ol-hot); }
   .ph-body { flex: 1; min-width: 0; }
   .ph-title { font-size: 18px; line-height: 1.35; overflow-wrap: anywhere; }
   .ph-meta { margin-top: 3px; font-size: 12px; color: var(--ol-grey-2); }
-  .ph-meta.hot { color: var(--ol-hot); }
   .ph-done { flex: none; width: 44px; height: 44px; border-radius: 50%; border: none; background: transparent; position: relative; }
   .ph-done::before { content: ''; position: absolute; inset: 9px; border: 1px solid var(--ol-faint); border-radius: 50%; }
   .ph-done:active::before { border-color: var(--ol-ink); background: var(--ol-chip); }
+  .ph-row { position: relative; min-height: 56px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: pan-y; transition: transform .18s ease, opacity .18s; }
+  .ph-fg { position: relative; z-index: 1; display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 10px 0; background: var(--ol-bg); transition: transform .18s ease; }
+  .ph-row.swiping .ph-fg { transition: none; }
+  /* the quiet strip behind a swiping row */
+  .ph-under { position: absolute; inset: 4px -24px; display: none; align-items: center; justify-content: space-between; padding: 0 24px; font-size: 13px; color: var(--ol-ink-2); }
+  .ph-row.sw-right .ph-under, .ph-row.sw-left .ph-under { display: flex; }
+  .ph-row.sw-right .ph-under { background: color-mix(in srgb, var(--ol-accent) 14%, var(--ol-bg)); }
+  .ph-row.sw-left .ph-under { background: var(--ol-chip); }
+  .ph-row.sw-right .ph-u-back, .ph-row.sw-left .ph-u-done { visibility: hidden; }
+  .ph-row.sw-right.arming .ph-under { background: color-mix(in srgb, var(--ol-accent) 32%, var(--ol-bg)); color: var(--ol-ink); }
+  .ph-row.sw-left.arming .ph-under { background: var(--ol-line-2); color: var(--ol-ink); }
+  .ph-row.arming .ph-done::before { border-color: var(--ol-ink); }
+  .ph-row.leaving { opacity: 0; }
+  .ph-row.leaving.right .ph-fg { transform: translateX(60%) !important; }
+  .ph-row.leaving.left .ph-fg { transform: translateX(-60%) !important; }
+  /* long-press reorder */
+  .ph-row.lifted { z-index: 5; transition: none; }
+  .ph-row.lifted .ph-fg { box-shadow: 0 6px 20px rgba(23,23,23,.10); border-radius: 10px; margin: 0 -12px; padding: 10px 12px; background: var(--ol-surface); }
+  .ph-app.reordering .ph-scroll { overflow: hidden; }
+  .ph-ten { height: 1px; background: var(--ol-line); margin: 14px 0 14px 38px; list-style: none; }
+  .ph-row.past-ten .ph-num { color: var(--ol-faint); }
   .ph-empty { margin: 8px 0 0; font-size: 16px; font-weight: 300; color: var(--ol-faint); }
   .ph-capture { padding: 8px 14px calc(env(safe-area-inset-bottom, 0px) + 10px); border-top: 1px solid var(--ol-line); background: var(--ol-surface); }
   .ph-cap-line { display: flex; align-items: center; gap: 8px; padding: 0 4px; }
@@ -868,10 +883,34 @@ body.kbd-hints .ol-start[data-sc] { opacity: 1; } /* the ⌥S hold-hint shows it
   .ph-chip.on { background: var(--ol-ink); border-color: var(--ol-ink); color: var(--ol-bg); }
   .ph-sep { flex: none; width: 1px; background: var(--ol-line); margin: 6px 2px; }
   .ph-date-pick { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-  .ph-toast { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 120px); z-index: 300; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; background: var(--ol-ink); color: var(--ol-bg); font-family: var(--font-ol); font-size: 14px; }
-  .ph-toast button { color: var(--ol-start); font-weight: 600; font-family: inherit; min-height: 32px; }
+  .ph-toast { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 170px); z-index: 300; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; background: var(--ol-ink); color: var(--ol-bg); font-family: var(--font-ol); font-size: 14px; }
+  .ph-toast button { color: var(--ol-start); font-weight: 600; font-family: inherit; min-height: 44px; min-width: 44px; padding: 0 4px; background: none; border: none; }
+  /* Plan handle — left side; the bottom-right corner stays clear for the floating + */
+  .ph-dock { flex: none; padding: 4px 88px 4px 14px; background: var(--ol-bg); }
+  .ph-handle { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 48px; padding: 6px 10px; border: none; background: none; color: var(--ol-ink-2); font-size: 14px; touch-action: none; }
+  .ph-grabber { display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--ol-line-2); }
+  /* Plan sheet */
+  .ph-scrim { position: fixed; inset: 0; z-index: 60; background: rgba(23,23,23,.18); opacity: 0; pointer-events: none; transition: opacity .22s; }
+  .ph-app.sheet-open .ph-scrim { opacity: 1; pointer-events: auto; }
+  .ph-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; height: 85dvh; box-sizing: border-box; display: flex; flex-direction: column; background: var(--ol-surface); border-radius: 16px 16px 0 0; box-shadow: 0 -8px 30px rgba(23,23,23,.08); transform: translateY(105%); transition: transform .26s ease; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .ph-app.sheet-open .ph-sheet { transform: translateY(0); }
+  .ph-sheet-grab { position: relative; flex: none; display: flex; align-items: baseline; gap: 10px; min-height: 68px; padding: 26px 24px 12px; border: none; background: none; text-align: left; color: var(--ol-ink); touch-action: none; }
+  .ph-sheet-grab .ph-grabber { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); }
+  .ph-sheet-title { font-size: 20px; font-weight: 500; }
+  .ph-sheet-sub { font-size: 13px; color: var(--ol-grey); }
+  .ph-sheet-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 24px 32px 12px; }
+  .ph-off-row { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 4px 0; transition: opacity .18s, transform .18s; }
+  .ph-off-row.leaving { opacity: 0; transform: translateX(24px); }
+  .ph-add { flex: none; width: 44px; height: 44px; border: none; background: none; color: var(--ol-grey); font-size: 24px; font-weight: 300; line-height: 1; border-radius: 50%; }
+  .ph-add:active { background: var(--ol-chip); color: var(--ol-ink); }
+  .ph-off-body { flex: 1; min-width: 0; }
+  .ph-off-title { font-size: 17px; line-height: 1.35; overflow-wrap: anywhere; }
+  .ph-off-why { margin-top: 2px; font-size: 12px; color: var(--ol-grey-2); }
+  .ph-off-why.hot { color: var(--ol-hot); }
+  .ph-off-check { flex: none; width: 44px; height: 44px; border: none; background: none; color: var(--ol-grey); font-size: 16px; border-radius: 50%; }
+  .ph-more { min-height: 44px; margin-left: 52px; padding: 0; border: none; background: none; color: var(--ol-grey); font-size: 14px; }
 }
-@media (max-width: 640px) and (prefers-reduced-motion: reduce) { .ph-row { transition: none; } }
+@media (max-width: 640px) and (prefers-reduced-motion: reduce) { .ph-row, .ph-fg, .ph-off-row, .ph-sheet, .ph-scrim { transition: none; } }
 
 /* ── Legacy shells in the One List look ──
    The recurring modal, the log-date overlay and the sign-in screen still use the old class names; re-pointing the legacy

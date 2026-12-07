@@ -13,7 +13,7 @@ New area-specific detail is appended directly to a targeted `.claude/rules/<area
 - [One List](./.claude/rules/one-list.md) — the desktop app: `_renderOL()` (`olView` today / everything / log); Today + Offered ranking (`RANK_WEIGHTS`), Tab-flow entry bar (`parse.js` / `GFParse`), duplicate hint, Everything clusters + inline detail popover, Log.
 - [Capture capitalization](./.claude/rules/one-list.md#entry-bar-_entrybarhtmlctx-ctx--today--everything) — `GFParse.normalizeCase` (sentence case + `CASE_WORDS` acronyms/names, add-only) on new titles in `_olSave` / `_phSave`; never on detail edits.
 - [Keyboard shortcuts](./.claude/rules/one-list.md#keyboard-shortcuts-2026-11-26--desktop-only) — the `SHORTCUTS` map in app.js, matched on `e.code`: ⌥T ⌥E ⌥L · ⌥S · ⌥/ (work while the entry bar has focus) · ⌥⇧S (start in flow) · Focus: Space, Esc, ⌥Enter (Done), ⌥W (flow), ⌥F (raise the pop-out); ⌥ focus combos also work from Today during a pop-out session; one document keydown listener from `init()`; hold ⌥ ~400ms → faint key hints on `[data-sc]` controls.
-- [Phone stopgap](./.claude/rules/mobile.md) — bare ≤640px surface (`_renderPhone`): numbered Today (tap/swipe to complete + undo), due recurring, capture with tap chips. Fuller phone design is future work.
+- [Phone](./.claude/rules/mobile.md) — ≤640px surface (`_renderPhone`): numbered Today (quiet line after 10, no start); swipe right = done / left = not today (35% commit, 4s undo, recurring undo removes the spawn); long-press 300ms + drag = reorder (`Data.reorderToday`); "Plan · N offered" handle → 85% slide-up sheet = desktop's Offered (`_olOffered`, + → end of Today via `_olPullMeta` + `Data.pullToToday`); capture bar kept until the floating + (bottom-right kept clear). [Details](./.claude/rules/mobile.md#phone-today--gestures--plan-sheet-2026-12-07).
 - [Focus Mode orb](./.claude/rules/focus-mode.md) — **pop-out by default** (Document PiP opened inside the start gesture; Today stays usable with an "in focus" line; closing the window = Back to Today); full-screen `#focus-zone` overlay is the fallback. Flow mode (`_flowMode`, no breaks, clock counts up, off → 5-min segment), work time in seconds incl. the work→break boundary overrun, no start-next after Done.
 - [Recurring tasks](./.claude/rules/recurring-tasks.md) — rolling/anchored data + spawn/due logic (kept); created via `every …` in the entry bar, pinned in Offered when due, edited in `openRecurringModal`. Top of the file says what changed for One List.
 - [nth-weekday recurrence](./.claude/rules/recurring-tasks.md#nth-weekday-recurrence--every-2nd-and-4th-monday-2026-11-26) — `every 2nd and 4th mon` / `every last fri` → `recurrenceNth`; anchored next date starts after the later of completion and due date.
@@ -37,7 +37,7 @@ Grind & Flow is a single-user personal to-do app built around **one list** (rebu
 - **Everything** — "zoom out": every open task, recurring task and idea floating in clusters by area / urgency / date entered.
 - **Focus** — the breathing-orb timer in a small always-on-top pop-out window (full-screen overlay as the fallback); flow mode for no-break stretches.
 - **Log** — week of finished tasks and focus minutes by area.
-- **Phone** — a bare stopgap: Today, due recurring, capture.
+- **Phone** — Today with swipe (done / not today) + long-press reorder, a slide-up Plan sheet (the Offered list), capture.
 
 Areas: exactly five — **Research, AMD, EDBA, Home, Clinical** (Clinical added 2026-11-30, migration `add_area_clinical`; step-3 letter `c`, `#clinical`, token `--area-clinical`) — one optional area per task. Tags, projects, Inbox, the Kanban board, Week view and Archive view are gone. Installable PWA. **Aesthetic:** minimal — Inter, off-white ground, near-black ink, almost no chrome (Design.md §0); the old planner look survives only inside the Focus overlay.
 
@@ -89,7 +89,7 @@ Tokens in `:root`: `--ol-*` + `--area-*` + `--font-ol` for the app; legacy `--pa
 §0 is the One List North Star; everything after it is legacy (Focus overlay reference).
 
 ### `dev/` — Local checks (not loaded by the app)
-`serve.sh` (serves the repo at `localhost:8765/grind-and-flow/`), `smoke.cjs` + `fake-supabase.js` (headless Playwright boot against an in-memory fake Supabase — no credentials), `scenarios/*.cjs` (per-feature click-throughs; `area-clinical.cjs` covers the 5th area), `parse.test.js`.
+`serve.sh` (serves the repo at `localhost:8765/grind-and-flow/`), `smoke.cjs` + `fake-supabase.js` (headless Playwright boot against an in-memory fake Supabase — no credentials), `scenarios/*.cjs` (per-feature click-throughs; `area-clinical.cjs` covers the 5th area; `phone-plan.cjs --mobile` covers phone gestures + the Plan sheet), `parse.test.js`.
 
 ---
 
@@ -150,8 +150,8 @@ Same shape as tasks (lean subset) plus `archived_at` (completion date, text YYYY
 - Dates are local: use `Data.localToday()` / `_today()`, never `toISOString().split('T')[0]`.
 
 ### DOM stability — do not rename
-- `#ol-view`, `#mobile-app`, `#modal-root`, `#focus-zone`, `#focus-meta`, `#focus-orb`, `#focus-orb-glow`, `#doing-cards-row` (orb subtree — moves into the PiP window), `#doing-section`, `#focus-orb-controls`, `#focus-clock-time`.
-- `data-id="{taskId}"` on `.ol-li`, `.ol-off-row`, `.ev-it`, `.ph-row`, `.lg-row`.
+- `#ol-view`, `#mobile-app`, `#ph-scroll`, `#ph-list`, `#ph-handle`, `#ph-sheet`, `#modal-root`, `#focus-zone`, `#focus-meta`, `#focus-orb`, `#focus-orb-glow`, `#doing-cards-row` (orb subtree — moves into the PiP window), `#doing-section`, `#focus-orb-controls`, `#focus-clock-time`.
+- `data-id="{taskId}"` on `.ol-li`, `.ol-off-row`, `.ev-it`, `.ph-row`, `.ph-off-row`, `.lg-row`.
 - Entry bar ids: `#ol-entry-{ctx}` / `#ol-input-{ctx}` (ctx `today` | `everything`).
 
 ### Styling
@@ -172,7 +172,7 @@ None. (The old `gf-completion-dates` key is no longer used.) All user state live
 - **Focus** (reworked 2026-11-27) — pop-out (Document PiP) by default, opened inside the start click/keypress; full-screen overlay fallback; Today stays usable with an "in focus: title · clock" line; closing the window = Back to Today; Done closes it and flashes "✓ title · Nm" (no start-next); flow mode (⌥W, ⌥⇧S); work time tracked in seconds, including waiting at a work→break boundary; Skip at that boundary skips the break; `started`/`done` events with seconds + minutes (+ `meta.flow`; `started` also `{position, todaySize}`). Live **blocks** (entry bar `block`) run here in flow and log once when they end.
 - **Recurring** — rolling + anchored, spawn on completion (no prompt — anchored goes straight to the rule's next date and flashes "↻ next: Tue Dec 8"; no rule → undated), backdated completion, alternating pairs; edited via the recurring modal.
 - **Log** — week picker, week total, totals by area, days → finished tasks (✓) and blocks → minutes (events, falling back to `time_spent`), quiet restore/delete, inline minute and area edit on hover.
-- **Phone stopgap** — numbered Today (tap/swipe to complete, undo), due recurring, capture bar with chips.
+- **Phone** (2026-12-07) — numbered Today with the line after 10; swipe right = done, left = not today (colored strip, 35% commit, 4s undo incl. recurring); long-press + drag reorder; "Plan · N offered" handle → slide-up sheet with the desktop Offered list (pinned due recurring + ✓, + adds to the end of Today with the same `offered`/`pulled` telemetry); capture bar with chips. Bottom-right corner kept clear for the coming floating +.
 - **Auth** — email/password sign-in/up, cross-tab sign-out. **PWA** installable.
 
 ### Not built / known gaps
