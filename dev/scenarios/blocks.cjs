@@ -161,7 +161,7 @@ module.exports = {
     expect((await page.textContent(blockRow + ' .lg-mk')).trim() === '', 'block has no ✓');
     expect(!(await page.$(blockRow + ' >> text=restore')), 'no restore on a block');
     expect((await page.textContent('.lg-row:has-text("Reviewed charts") .lg-mk')).trim() === '✓', 'finished rows have ✓');
-    const areas = await page.$$eval('.lg-sum-row:not(.lg-sum-total):not(.zero)', e => e.map(r => r.querySelector('.lg-sum-a').textContent + ' ' + r.querySelector('.lg-sum-v').textContent).join(' | '));
+    const areas = await page.textContent('.lg-areas');
     expect(areas.includes('Research') && areas.includes('EDBA 1h 30m'), 'area totals: ' + areas);
     const total0 = await page.textContent('.lg-big');
     // inline edit: done row 0 → 20m

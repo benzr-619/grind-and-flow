@@ -20,7 +20,7 @@ module.exports = {
     const expect = (c, m) => { if (!c) throw new Error('assert: ' + m); };
     await page.click('text=log'); await page.waitForTimeout(200);
     const big = await page.textContent('.lg-big');
-    const areas = await page.$$eval('.lg-sum-row:not(.lg-sum-total):not(.zero)', e => e.map(r => r.querySelector('.lg-sum-a').textContent + ' ' + r.querySelector('.lg-sum-v').textContent).join(' | '));
+    const areas = await page.textContent('.lg-areas');
     const rows = await page.$$eval('.lg-row', els => els.map(e => e.querySelector('.lg-t').textContent + '=' + e.querySelector('.lg-m').textContent));
     const thisWeekHasLast = rows.some(r => r.startsWith('Last week'));
     if (!thisWeekHasLast) {

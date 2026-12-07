@@ -2489,8 +2489,9 @@ const App = (() => {
     const f = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
     return mon.getMonth() === sun.getMonth() ? `${f(mon)} – ${sun.getDate()}` : `${f(mon)} – ${f(sun)}`;
   }
-  // Hours by area (every area always, "No area" only when it has time), thin bars sized
-  // to the biggest area, then the week total. Shared by desktop and phone.
+  // Phone Log summary: hours by area (every area always, "No area" only when it has time),
+  // thin bars sized to the biggest area, then the week total. (Desktop keeps its big
+  // total + one line of areas — the user preferred that look, 2026-12-07.)
   function _logSummaryHtml(L) {
     const keys = [...Data.AREAS, ...(L.areas['No area'] ? ['No area'] : [])];
     const max = Math.max(0, ...keys.map(k => L.areas[k] || 0));
@@ -2538,13 +2539,14 @@ const App = (() => {
         <button class="ol-navbtn" data-sc="today" onclick="App.olGo('today')">← today</button>
         <span class="lg-week">
           <button class="ol-navbtn" onclick="App.logWeek(-1)" aria-label="Previous week">‹</button>
-          <span class="lg-week-lbl">${_logWeekLabel(_logWeek, L.mon)}</span>
+          <span>week of ${L.mon.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
           <button class="ol-navbtn" onclick="App.logWeek(1)" aria-label="Next week" ${_logWeek >= 0 ? 'disabled' : ''}>›</button>
         </span>
       </header>
       <main class="lg-main">
-        ${_logSummaryHtml(L)}
-        ${dayHtml || '<p class="ol-empty">Nothing logged this week.</p>'}
+        <div class="lg-total"><span class="lg-big">${L.total ? _logFmtMin(L.total) : '0m'}</span><span class="lg-sub">focused ${_logWeek === 0 ? 'this week' : 'that week'}</span></div>
+        <div class="lg-areas">${[...Data.AREAS, 'No area'].filter(a => L.areas[a] != null).map(a => `<span>${esc(a)} ${_logFmtMin(L.areas[a])}</span>`).join('') || '<span class="lg-none">nothing finished yet</span>'}</div>
+        ${dayHtml || '<p class="ol-empty">No finished tasks this week.</p>'}
       </main>`;
   }
   function logWeek(d) { _logWeek = Math.min(0, _logWeek + d); renderBoard(); }

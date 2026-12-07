@@ -43,19 +43,20 @@ module.exports = {
     const sum = () => page.$$eval('.lg-sum-row', e => e.map(r => r.querySelector('.lg-sum-a').textContent + ' ' + r.querySelector('.lg-sum-v').textContent).join(' | '));
     const THIS = 'Research 30m | AMD 30m | EDBA 45m | Home 1h 00m | Clinical 25m | No area 15m | Total 3h 25m';
     const LAST = 'Research 50m | AMD 40m | EDBA — | Home 30m | Clinical — | No area 10m | Total 2h 10m';
+    // Desktop keeps the big total + one line of areas (user's call); phone has the bar rows.
+    const dsum = async () => (await page.$$eval('.lg-areas span', e => e.map(x => x.textContent))).join(' | ') + ' | Total ' + await page.textContent('.lg-big');
+    const DTHIS = 'Research 30m | AMD 30m | EDBA 45m | Home 1h 00m | Clinical 25m | No area 15m | Total 3h 25m';
+    const DLAST = 'Research 50m | AMD 40m | Home 30m | No area 10m | Total 2h 10m';
     if (!mobile) {
       await page.click('text=log'); await wait();
-      expect(await sum() === THIS, 'this week: ' + await sum());
-      expect((await page.textContent('.lg-week-lbl')) === 'this week', 'label');
+      expect(await dsum() === DTHIS, 'this week: ' + await dsum());
+      expect(!(await page.$('.lg-sum')), 'no bar summary on desktop');
+      expect((await page.textContent('.lg-sub')) === 'focused this week', 'sub');
       const rows = await page.$$eval('.lg-row', e => e.map(r => r.querySelector('.lg-t').textContent + '=' + r.querySelector('.lg-m').textContent));
       expect(rows.includes('Abstract revision=30m'), 'finished row = this week only: ' + rows);
-      // bars: biggest area full width, zero areas none
-      const bars = await page.$$eval('.lg-sum-row:not(.lg-sum-total)', e => e.map(r => r.dataset.area + ':' + (r.querySelector('.lg-sum-bar span') || {}).style.width));
-      expect(bars.includes('Home:100%') && bars.includes('Research:50%'), 'bars: ' + bars);
       // past week
       await page.click('button[aria-label="Previous week"]'); await wait();
-      expect(await sum() === LAST, 'last week: ' + await sum());
-      expect((await page.textContent('.lg-week-lbl')) === 'last week', 'label last');
+      expect(await dsum() === DLAST, 'last week: ' + await dsum());
       const lr = await page.$$eval('.lg-row', e => e.map(r => r.textContent.replace(/\s+/g, ' ').trim().replace(/^✓ /, '')));
       expect(lr.some(r => r.startsWith('Abstract revision · finished') && r.includes('40m')), 'cross-week row: ' + lr);
       expect(!(await page.$('.lg-row[data-id="f1"] .lg-m-edit')), 'finished-later row is read-only');
@@ -64,14 +65,14 @@ module.exports = {
       // back to Today and into the Log again → this week
       await page.click('text=← today'); await wait();
       await page.keyboard.press('Alt+KeyL'); await wait();
-      expect(await sum() === THIS, 'reopens on this week: ' + await sum());
+      expect(await dsum() === DTHIS, 'reopens on this week: ' + await dsum());
       // inline edit keeps last week's 40m
       await page.click('#lg-m-f1'); await page.fill('.lg-m-input', '45'); await page.keyboard.press('Enter'); await wait();
-      expect((await sum()).includes('AMD 45m'), 'after edit: ' + await sum());
+      expect((await dsum()).includes('AMD 45m'), 'after edit: ' + await dsum());
       const f1All = await page.evaluate(() => Data.events().filter(e => e.taskId === 'f1').reduce((n, e) => n + (e.seconds ?? e.minutes * 60), 0));
       expect(f1All === 85 * 60, 'f1 all-time seconds = 45m + 40m: ' + f1All);
       await page.click('button[aria-label="Previous week"]'); await wait();
-      expect((await sum()).includes('AMD 40m'), 'last week untouched by edit: ' + await sum());
+      expect((await dsum()).includes('AMD 40m'), 'last week untouched by edit: ' + await dsum());
       await page.click('button[aria-label="Next week"]'); await wait();
       return;
     }

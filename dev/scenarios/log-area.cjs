@@ -29,7 +29,7 @@ module.exports = {
 
     await page.click('text=log'); await wait(300);
     const row = t => `.lg-row:has-text("${t}")`;
-    let areas = await page.$$eval('.lg-sum-row:not(.lg-sum-total):not(.zero)', e => e.map(r => r.querySelector('.lg-sum-a').textContent + ' ' + r.querySelector('.lg-sum-v').textContent).join(' | '));
+    let areas = await page.textContent('.lg-areas');
     expect(areas.includes('No area 1h 15m'), 'No area total incl. still open: ' + areas);
     // "no area" is there (faint), still-open rows have no editor
     expect((await page.textContent(row('Ops meeting') + ' .lg-a-edit')).trim() === 'no area', 'no area label');
@@ -50,7 +50,7 @@ module.exports = {
     await page.click(row('Called pharmacy') + ' .lg-a-edit'); await wait(50);
     await page.click('.lg-apick .ol-chip >> text=Clinical'); await wait(300);
     expect(await dbArea('Called pharmacy') === 'Clinical', 'fake DB → Clinical');
-    areas = await page.$$eval('.lg-sum-row:not(.lg-sum-total):not(.zero)', e => e.map(r => r.querySelector('.lg-sum-a').textContent + ' ' + r.querySelector('.lg-sum-v').textContent).join(' | '));
+    areas = await page.textContent('.lg-areas');
     expect(areas.includes('AMD 45m') && areas.includes('Clinical 20m') && areas.includes('No area 10m'), 'totals after: ' + areas);
     expect((await page.textContent(row('Ops meeting') + ' .lg-a-edit')).trim() === 'AMD', 'row shows AMD');
 
@@ -75,12 +75,12 @@ module.exports = {
     await page.click(row('Ops meeting') + ' .lg-a-edit'); await wait(50);
     await page.click('.lg-apick .ol-chip >> text=none'); await wait(300);
     expect(await dbArea('Ops meeting') === null, 'fake DB → null: ' + await dbArea('Ops meeting'));
-    areas = await page.$$eval('.lg-sum-row:not(.lg-sum-total):not(.zero)', e => e.map(r => r.querySelector('.lg-sum-a').textContent + ' ' + r.querySelector('.lg-sum-v').textContent).join(' | '));
+    areas = await page.textContent('.lg-areas');
     expect(!areas.includes('AMD') && areas.includes('No area 55m'), 'totals after none: ' + areas);
 
     // minute edit still works alongside
     await page.click(row('Called pharmacy') + ' .lg-m-edit'); await page.keyboard.type('30'); await page.keyboard.press('Enter'); await wait(200);
-    areas = await page.$$eval('.lg-sum-row:not(.lg-sum-total):not(.zero)', e => e.map(r => r.querySelector('.lg-sum-a').textContent + ' ' + r.querySelector('.lg-sum-v').textContent).join(' | '));
+    areas = await page.textContent('.lg-areas');
     expect(areas.includes('Clinical 30m'), 'minute edit moves the area total: ' + areas);
     // events untouched by the area edits
     const evAreas = await page.evaluate(() => Data.events().filter(e => e.meta && 'area' in e.meta).length);
