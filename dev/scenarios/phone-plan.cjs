@@ -154,8 +154,10 @@ module.exports = {
     expect(await page.evaluate(() => !document.getElementById('mobile-app').classList.contains('sheet-open')), 'tap closes');
 
     // capture still works
-    await page.fill('#ph-input', 'Renew parking permit');
-    await page.click('.ph-save');
+    await page.tap('#ph-fab');
+    await page.fill('#ph-cap-title', 'Renew parking permit');
+    await page.tap('.ph-cap-save');
+    await page.evaluate(() => App._phCapClose());
     expect(await page.evaluate(() => Data.openTasks().some(t => t.title === 'Renew parking permit' && t.source === 'phone' && !t.todayDate)), 'capture still saves to Offered');
     expect((await page.textContent('.ph-handle-label')) === 'Plan · 2 offered', 'captured item in Plan count');
     console.log('  phone-plan assertions passed');

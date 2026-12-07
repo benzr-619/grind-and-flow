@@ -6,9 +6,10 @@ module.exports = {
     const expect = (c, m) => { if (!c) throw new Error('assert: ' + m); };
     const find = t => page.evaluate(t => Data.get().tasks.find(x => x.title === t) || null, t);
     if (mobile) {
-      await page.fill('#ph-input', 'call pharmacy');
-      await page.click('.ph-chip >> text=Clinical');
-      await page.click('.ph-save');
+      await page.tap('#ph-fab');
+      await page.fill('#ph-cap-title', 'call pharmacy');
+      await page.tap('.ph-cc:has(span:text-is("Clinical"))');
+      await page.tap('.ph-cap-save');
       expect((await find('Call pharmacy'))?.area === 'Clinical', 'phone Clinical chip');
       console.log('  clinical (phone) assertions passed'); return;
     }

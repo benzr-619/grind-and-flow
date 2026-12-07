@@ -8,21 +8,22 @@ module.exports = {
     const expect = (c, m) => { if (!c) throw new Error('assert: ' + m); };
     const find = t => page.evaluate(t => Data.get().tasks.find(x => x.title === t) || null, t);
     if (mobile) {
-      await page.fill('#ph-input', 'podcast on triage for ems');
-      await page.click('.ph-chip >> text=asap');
-      await page.click('.ph-chip >> text=idea');
-      expect((await page.$$eval('.ph-chip.on', e => e.map(x => x.textContent))).join() === 'idea', 'idea chip replaces asap');
-      await page.click('.ph-chip >> text=EDBA');
-      await page.click('.ph-save');
+      const chip = l => page.tap(`.ph-cc:has(span:text-is("${l}"))`);
+      await page.tap('#ph-fab');
+      await page.fill('#ph-cap-title', 'podcast on triage for ems');
+      await chip('asap'); await chip('idea');
+      expect((await page.$$eval('.ph-cc.on span', e => e.map(x => x.textContent))).join() === 'idea', 'idea chip replaces asap');
+      await chip('EDBA');
+      await page.tap('.ph-cap-save');
       const t = await find('Podcast on triage for EMS'); // normalizeCase on the phone too
       expect(t && t.status === 'idea' && t.area === 'EDBA' && t.source === 'phone' && !t.urgency && !t.dueDate, 'phone idea saved: ' + JSON.stringify(t));
-      expect((await page.textContent('.ph-toast')).includes('Everything'), 'toast says Everything');
+      expect((await page.textContent('.ph-toast')).includes('Idea saved · EDBA'), 'toast says idea saved');
       // soonish chip replaces whenever (2026-11-29)
-      const chips = await page.$$eval('.ph-chip', e => e.map(x => x.textContent));
+      const chips = await page.$$eval('.ph-cc span', e => e.map(x => x.textContent));
       expect(chips.includes('soonish') && !chips.includes('whenever'), 'phone chips: ' + chips);
-      await page.fill('#ph-input', 'draft poster abstract');
-      await page.click('.ph-chip >> text=soonish');
-      await page.click('.ph-save');
+      await page.fill('#ph-cap-title', 'draft poster abstract');
+      await chip('soonish');
+      await page.tap('.ph-cap-save');
       const s2 = await find('Draft poster abstract');
       expect(s2 && s2.urgency === 'soonish' && s2.status === 'open', 'phone soonish saved: ' + JSON.stringify(s2 && s2.urgency));
       console.log('  idea (phone) assertions passed');

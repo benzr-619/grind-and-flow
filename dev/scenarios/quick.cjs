@@ -144,20 +144,22 @@ module.exports = {
 
 async function phone(page, expect, get) {
   expect((await page.textContent('.ph-row[data-id="q-today"] .ph-meta')).includes('quick'), 'phone marker');
-  const chip = l => page.click(`#ph-chips .ph-chip:text-is("${l}")`);
-  await page.fill('#ph-input', 'phone quick thing');
+  const chip = l => page.tap(`#ph-cap-chips .ph-cc:has(span:text-is("${l}"))`, { force: true });
+  await page.tap('#ph-fab'); await page.waitForTimeout(300); // let the sheet finish sliding up
+  await page.fill('#ph-cap-title', 'phone quick thing');
   await chip('asap'); await chip('quick');
-  const lit = await page.$$eval('#ph-chips .ph-chip.on', e => e.map(x => x.textContent));
+  const lit = await page.$$eval('#ph-cap-chips .ph-cc.on span', e => e.map(x => x.textContent));
   expect(lit.join() === 'asap,quick', 'quick stacks with a when-chip: ' + lit);
-  await page.click('.ph-save');
+  await page.tap('.ph-cap-save');
   let t = await page.evaluate(() => Data.get().tasks.find(x => x.title === 'Phone quick thing'));
   expect(t && t.effort === 'S' && t.urgency === 'asap' && t.source === 'phone', 'phone save: ' + JSON.stringify(t && [t.effort, t.urgency]));
-  expect(!(await page.$$eval('#ph-chips .ph-chip.on', e => e.length)), 'chips reset');
-  await page.fill('#ph-input', 'phone idea'); await chip('idea'); await chip('quick'); await page.click('.ph-save');
+  expect(!(await page.$$eval('#ph-cap-chips .ph-cc.on', e => e.length)), 'chips reset');
+  await page.fill('#ph-cap-title', 'phone idea'); await chip('idea'); await chip('quick'); await page.tap('.ph-cap-save');
   t = await page.evaluate(() => Data.get().tasks.find(x => x.title === 'Phone idea'));
   expect(t.status === 'idea' && t.effort === null, 'phone: idea wins');
-  await page.fill('#ph-input', 'typed it quick'); await page.click('.ph-save');
-  t = await page.evaluate(() => Data.get().tasks.find(x => x.title === 'Typed it'));
-  expect(t && t.effort === 'S', 'phone: trailing quick in the title');
+  // the phone title is plain text since 2026-12-07 — a trailing "quick" stays a word
+  await page.fill('#ph-cap-title', 'typed it quick'); await page.tap('.ph-cap-save');
+  t = await page.evaluate(() => Data.get().tasks.find(x => x.title === 'Typed it quick'));
+  expect(t && !t.effort, 'phone: no title parsing');
   console.log('  quick (phone) assertions passed');
 }

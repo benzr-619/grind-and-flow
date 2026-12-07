@@ -1252,9 +1252,8 @@ const App = (() => {
   // ~300ms then drag = reorder (Data.reorderToday, like desktop). A "Plan · N offered"
   // handle opens a slide-up sheet with the same list as desktop's Offered (_olOffered);
   // + adds to the end of Today through the desktop olPull path (same telemetry).
-  // The one-line capture with tap chips stays at the bottom until the floating + lands.
-  // See .claude/rules/mobile.md.
-  const _ph = { when: null, dueDate: '', area: null, quick: false };
+  // Capture = a floating + (bottom-right) → an entry sheet above the keyboard (2026-12-07,
+  // replaced the one-line capture bar). See .claude/rules/mobile.md.
   let _phGest = null;          // the row gesture in progress (see _phTouchStart)
   let _phUndo = null;          // toast timer
   let _phSheetOpen = false;    // Plan sheet
@@ -1266,7 +1265,7 @@ const App = (() => {
   function _renderPhone() {
     const root = document.getElementById('mobile-app');
     if (!root) return;
-    if (!root.querySelector('.ph-capture')) {
+    if (!root.querySelector('.ph-fab')) {
       root.innerHTML = `
         <header class="ph-head">
           <span class="ph-date"></span>
@@ -1279,15 +1278,6 @@ const App = (() => {
             <span class="ph-grabber" aria-hidden="true"></span><span class="ph-handle-label"></span>
           </button>
         </div>
-        <form class="ph-capture" onsubmit="event.preventDefault();App._phSave()">
-          <div class="ph-cap-line">
-            <label class="ol-sr" for="ph-input">Capture a task</label>
-            <input id="ph-input" class="ph-input" placeholder="capture…" autocomplete="off" enterkeyhint="done" />
-            <button type="submit" class="ph-save">save</button>
-          </div>
-          <div class="ph-chips" id="ph-chips"></div>
-          <input type="date" id="ph-date-pick" class="ph-date-pick" tabindex="-1" aria-hidden="true" onchange="App._phPickDate(this.value)" />
-        </form>
         <div class="ph-scrim" id="ph-scrim" onclick="App._phSheetToggle(false)"></div>
         <section class="ph-sheet" id="ph-sheet" role="dialog" aria-label="Plan — offered for today" aria-hidden="true" inert>
           <button type="button" class="ph-sheet-grab" onclick="App._phSheetToggle(false)"
@@ -1296,10 +1286,28 @@ const App = (() => {
             <span class="ph-sheet-title">Plan</span><span class="ph-sheet-sub" id="ph-sheet-sub"></span>
           </button>
           <div class="ph-sheet-body" id="ph-sheet-body"></div>
+        </section>
+        <button type="button" class="ph-fab" id="ph-fab" aria-label="Add a task" onclick="App._phCapOpen()"><span aria-hidden="true">+</span></button>
+        <div class="ph-cap-scrim" id="ph-cap-scrim" onclick="App._phCapClose()"></div>
+        <section class="ph-cap" id="ph-cap" role="dialog" aria-label="Add a task" aria-hidden="true" inert>
+          <div class="ph-cap-grab" aria-hidden="true" ontouchstart="App._phCapTouchStart(event)" ontouchmove="App._phCapTouchMove(event)" ontouchend="App._phCapTouchEnd(event)"><span class="ph-grabber"></span></div>
+          <form class="ph-cap-form" onsubmit="event.preventDefault();App._phCapSave()">
+            <div class="ph-cap-line">
+              <label class="ol-sr" for="ph-cap-title">Task title</label>
+              <input id="ph-cap-title" class="ph-cap-input" placeholder="add a task…" autocomplete="off" autocapitalize="sentences" enterkeyhint="enter" />
+              <button type="submit" class="ph-cap-save" onmousedown="event.preventDefault()">save</button>
+            </div>
+            <div class="ph-cap-time" id="ph-cap-time" hidden>
+              <label class="ol-sr" for="ph-cap-secs">Time spent</label>
+              <input id="ph-cap-secs" class="ph-cap-secs" placeholder="time · 45m, 1h (optional)" autocomplete="off" enterkeyhint="enter" />
+            </div>
+            <div class="ph-cap-chips" id="ph-cap-chips"></div>
+          </form>
+          <input type="date" id="ph-cap-date" class="ph-date-pick" tabindex="-1" aria-hidden="true" onchange="App._phCapPickDate(this.value)" />
         </section>`;
     }
     root.querySelector('.ph-date').textContent = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
-    _phRenderChips();
+    _phCapChips();
     const today = Data.todayList();
     const row = (t, i) => `
       ${i === 10 ? '<li class="ph-ten" aria-hidden="true"></li>' : ''}
@@ -1401,51 +1409,153 @@ const App = (() => {
     _phSheetDrag = null;
   }
 
-  // ── Capture (unchanged until the floating + replaces it) ──
-  function _phRenderChips() {
-    const el = document.getElementById('ph-chips'); if (!el) return;
-    const c = (label, on, call) => `<button type="button" class="ph-chip${on ? ' on' : ''}" onclick="${call}">${esc(label)}</button>`;
-    el.innerHTML =
-      c('asap', _ph.when === 'asap', "App._phWhen('asap')") +
-      c(_ph.when === 'date' && _ph.dueDate ? 'by ' + _fmtDate(_ph.dueDate) : 'date…', _ph.when === 'date', "App._phWhen('date')") +
-      c('soonish', _ph.when === 'soonish', "App._phWhen('soonish')") +
-      c('idea', _ph.when === 'idea', "App._phWhen('idea')") +
-      c('quick', _ph.quick, 'App._phQuick()') + // stacks with the when-chips
-      '<span class="ph-sep" aria-hidden="true"></span>' +
-      Data.AREAS.map(a => c(a, _ph.area === a, `App._phArea('${a}')`)).join('');
-  }
-  function _phWhen(w) {
-    if (w === 'date') {
-      const pick = document.getElementById('ph-date-pick');
-      if (_ph.when === 'date') { _ph.when = null; _ph.dueDate = ''; _phRenderChips(); return; }
-      try { pick.showPicker(); } catch (e) { pick.focus(); pick.click(); }
-      return;
-    }
-    _ph.when = _ph.when === w ? null : w; _ph.dueDate = '';
-    _phRenderChips();
-  }
-  function _phPickDate(v) { if (v) { _ph.when = 'date'; _ph.dueDate = v; } _phRenderChips(); }
-  function _phQuick() { _ph.quick = !_ph.quick; _phRenderChips(); }
-  function _phArea(a) { _ph.area = _ph.area === a ? null : a; _phRenderChips(); }
+  // ── Capture: floating + → entry sheet (2026-12-07) ──
+  // Plain title (no parsing — only normalizeCase, like every new title) + tap chips that set
+  // the fields directly. Saves through the same Data calls as the desktop entry bar:
+  //   task → Data.addTask (asap/soonish = urgency · in 3d / in 1w / a picked date = dueDate ·
+  //          idea · quick = effort 'S' · + Today = toToday, appended like Shift+Enter)
+  //   done → Data.logEntry({kind:'done', seconds}) — the desktop "done 1h" path (+ meta.source 'phone';
+  //          archive has no source column).
+  // idea wins over + Today / quick; done ignores priority/date/+ Today/quick (as on desktop).
+  // The sheet keeps the title focused between saves; it sits on top of the keyboard by
+  // tracking visualViewport while open.
+  const _CAP_WHEN = [['asap', 'asap'], ['soonish', 'soonish'], ['3d', 'in 3d'], ['1w', 'in 1w'], ['date', 'pick date'], ['idea', 'idea']];
+  const _capEmpty = () => ({ area: null, when: null, dueDate: '', quick: false, today: false, done: false });
+  let _cap = _capEmpty();
+  let _capOpen = false;
+  let _capDrag = null;
 
-  function _phSave() {
-    const inp = document.getElementById('ph-input');
-    const raw = (inp.value || '').trim(); if (!raw) return;
-    const pt = GFParse.parseTitle(raw, Data.localToday());
-    const w = pt.when || {};
-    const isIdea = pt.isIdea || _ph.when === 'idea'; // idea wins over urgency/date/recurrence
-    Data.addTask({
-      title: GFParse.normalizeCase(pt.title), isIdea, source: 'phone',
-      area: _ph.area || pt.area,
-      urgency: isIdea ? null : _ph.when === 'asap' ? 'asap' : _ph.when === 'soonish' ? 'soonish' : (w.urgency || null),
-      dueDate: isIdea ? '' : _ph.when === 'date' ? _ph.dueDate : (w.dueDate || ''),
-      recur: isIdea ? null : w.recur || null,
-      effort: !isIdea && (_ph.quick || pt.quick) ? 'S' : null,
-    });
-    inp.value = ''; _ph.when = null; _ph.dueDate = ''; _ph.area = null; _ph.quick = false;
-    _renderPhone();
-    _phToast(isIdea ? 'Idea saved — it\'s in Everything on your computer' : 'Saved — it\'s in Plan');
-    inp.focus();
+  function _capDis(k) {
+    if (_cap.done) return k !== 'area' && k !== 'done';
+    if (_cap.when === 'idea') return k === 'today' || k === 'quick';
+    return false;
+  }
+  function _phCapChips() {
+    const el = document.getElementById('ph-cap-chips'); if (!el) return;
+    // mousedown is prevented so a tap never moves focus off the title (keeps the keyboard up)
+    const c = (label, on, kind, val) => {
+      const dis = _capDis(kind);
+      return `<button type="button" class="ph-cc${on ? ' on' : ''}${dis ? ' dis' : ''}" aria-pressed="${on}"${dis ? ' aria-disabled="true"' : ''}
+        onmousedown="event.preventDefault()" onclick="App._phCapChip('${kind}','${val}')"><span>${esc(label)}</span></button>`;
+    };
+    const dateLab = _cap.when === 'date' && _cap.dueDate ? 'by ' + _fmtDate(_cap.dueDate) : 'pick date';
+    el.innerHTML =
+      `<div class="ph-cc-row" role="group" aria-label="Area">${Data.AREAS.map(a => c(a, _cap.area === a, 'area', a)).join('')}</div>` +
+      `<div class="ph-cc-row" role="group" aria-label="Priority or date">${_CAP_WHEN.map(([v, l]) => c(v === 'date' ? dateLab : l, _cap.when === v, 'when', v)).join('')}</div>` +
+      `<div class="ph-cc-row" role="group" aria-label="Options">${c('+ Today', _cap.today, 'today', '')}${c('quick', _cap.quick, 'quick', '')}${c('done', _cap.done, 'done', '')}</div>`;
+    const time = document.getElementById('ph-cap-time');
+    if (time) time.hidden = !_cap.done;
+  }
+  function _phCapChip(kind, val) {
+    if (_capDis(kind)) return;
+    if (kind === 'area') _cap.area = _cap.area === val ? null : val;
+    else if (kind === 'when') {
+      if (val === 'date' && _cap.when !== 'date') {
+        const pick = document.getElementById('ph-cap-date');
+        pick.value = _cap.dueDate || '';
+        try { pick.showPicker(); } catch (e) { pick.focus(); pick.click(); }
+        return; // set on change
+      }
+      _cap.when = _cap.when === val ? null : val;
+      _cap.dueDate = _cap.when === '3d' || _cap.when === '1w' ? GFParse.parseWhen('in ' + _cap.when, Data.localToday()).dueDate : '';
+      if (_cap.when === 'idea') { _cap.today = false; _cap.quick = false; }
+    }
+    else if (kind === 'today') _cap.today = !_cap.today;
+    else if (kind === 'quick') _cap.quick = !_cap.quick;
+    else if (kind === 'done') {
+      _cap.done = !_cap.done;
+      if (_cap.done) { _cap.when = null; _cap.dueDate = ''; _cap.today = false; _cap.quick = false; }
+      else document.getElementById('ph-cap-secs').value = '';
+    }
+    _phCapChips();
+  }
+  function _phCapPickDate(v) {
+    if (v) { _cap.when = 'date'; _cap.dueDate = v; }
+    _phCapChips();
+    document.getElementById('ph-cap-title')?.focus();
+  }
+
+  function _phCapOpen() {
+    const sheet = document.getElementById('ph-cap'), root = document.getElementById('mobile-app');
+    if (!sheet || !root) return;
+    _capOpen = true;
+    sheet.inert = false; sheet.setAttribute('aria-hidden', 'false'); sheet.style.transform = '';
+    root.classList.add('cap-open');
+    _phCapChips();
+    _phCapPlace();
+    // Synchronous with the tap: iOS only raises the keyboard for a focus() inside the gesture.
+    document.getElementById('ph-cap-title').focus({ preventScroll: true });
+    const vv = window.visualViewport;
+    if (vv) { vv.addEventListener('resize', _phCapPlace); vv.addEventListener('scroll', _phCapPlace); }
+  }
+  function _phCapClose() {
+    const sheet = document.getElementById('ph-cap'), root = document.getElementById('mobile-app');
+    if (!sheet || !root || !_capOpen) return;
+    _capOpen = false;
+    document.activeElement?.blur?.();
+    root.classList.remove('cap-open');
+    sheet.style.transform = ''; sheet.style.bottom = '';
+    sheet.setAttribute('aria-hidden', 'true'); sheet.inert = true;
+    const vv = window.visualViewport;
+    if (vv) { vv.removeEventListener('resize', _phCapPlace); vv.removeEventListener('scroll', _phCapPlace); }
+  }
+  // Keep the sheet's bottom edge on the top of the keyboard: position:fixed is laid out
+  // against the layout viewport, the keyboard only shrinks/scrolls the visual one.
+  function _phCapPlace() {
+    const sheet = document.getElementById('ph-cap'); if (!sheet || !_capOpen) return;
+    const vv = window.visualViewport;
+    const kb = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
+    sheet.style.bottom = kb + 'px';
+    sheet.classList.toggle('kb-up', kb > 40);
+    const toast = document.querySelector('.ph-toast');
+    if (toast) _phToastPlace(toast);
+  }
+
+  function _phCapSave() {
+    const inp = document.getElementById('ph-cap-title');
+    const raw = (inp.value || '').trim();
+    if (!raw) { inp.focus(); return; }
+    const title = GFParse.normalizeCase(raw);
+    const c = _cap;
+    let msg;
+    if (c.done) {
+      const tIn = document.getElementById('ph-cap-secs');
+      const tRaw = tIn.value.trim();
+      const secs = tRaw ? GFParse.parseDuration(tRaw) : 0;
+      if (secs == null) { _phToast('Time: try 45m, 1h or 1h30'); tIn.focus(); return; }
+      Data.logEntry({ kind: 'done', title, area: c.area, seconds: secs, meta: { logged: true, source: 'phone' } });
+      msg = ['Logged done', c.area, secs ? GFParse.fmtDuration(secs) : ''];
+      tIn.value = '';
+    } else {
+      const isIdea = c.when === 'idea';
+      const urgency = c.when === 'asap' || c.when === 'soonish' ? c.when : null;
+      Data.addTask({
+        title, isIdea, area: c.area, source: 'phone', urgency,
+        dueDate: isIdea ? '' : c.dueDate, toToday: c.today && !isIdea,
+        effort: c.quick && !isIdea ? 'S' : null,
+      });
+      msg = [isIdea ? 'Idea saved' : 'Added', c.area, urgency || (c.dueDate ? 'by ' + _fmtDate(c.dueDate) : ''),
+        c.quick && !isIdea ? 'quick' : '', c.today && !isIdea ? 'Today' : ''];
+    }
+    inp.value = '';
+    _cap = _capEmpty();
+    _renderPhone(); // list + Plan count + chips
+    _phToast(msg.filter(Boolean).join(' · '));
+    inp.focus({ preventScroll: true });
+  }
+
+  // Swipe the sheet's top bar down to close.
+  function _phCapTouchStart(e) { _capDrag = { y: e.touches[0].clientY, dy: 0 }; }
+  function _phCapTouchMove(e) {
+    if (!_capDrag) return;
+    _capDrag.dy = Math.max(0, e.touches[0].clientY - _capDrag.y);
+    e.preventDefault();
+    document.getElementById('ph-cap').style.transform = `translateY(${_capDrag.dy}px)`;
+  }
+  function _phCapTouchEnd() {
+    const d = _capDrag; _capDrag = null; if (!d) return;
+    if (d.dy > 50) _phCapClose();
+    else document.getElementById('ph-cap').style.transform = '';
   }
 
   // ── Done / not today, both undoable ──
@@ -1497,7 +1607,13 @@ const App = (() => {
     el.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button type="button">Undo</button>' : ''}`;
     if (undo) el.querySelector('button').onclick = () => { el.remove(); clearTimeout(_phUndo); undo(); };
     document.body.appendChild(el);
-    _phUndo = setTimeout(() => el.remove(), undo ? 4000 : 1800);
+    _phToastPlace(el);
+    _phUndo = setTimeout(() => el.remove(), undo ? 4000 : 2000);
+  }
+  // While the entry sheet is open the toast sits just above it (and so above the keyboard).
+  function _phToastPlace(el) {
+    const sheet = document.getElementById('ph-cap');
+    el.style.bottom = _capOpen && sheet ? (window.innerHeight - sheet.getBoundingClientRect().top + 8) + 'px' : '';
   }
 
   // ── Row gestures ──
@@ -3011,7 +3127,7 @@ const App = (() => {
     evMode, _evCanvasClick, _odSet, _odToday, _odMakeTask, _odDelAsk, _odDel,
     logWeek, logRestore, logEditMin, logEditArea, logDelAsk, logDel,
     // Phone
-    _phSave, _phWhen, _phPickDate, _phArea, _phQuick, _phDone, _phTouchStart, _phTouchMove, _phTouchEnd,
+    _phCapOpen, _phCapClose, _phCapSave, _phCapChip, _phCapPickDate, _phCapTouchStart, _phCapTouchMove, _phCapTouchEnd, _phDone, _phTouchStart, _phTouchMove, _phTouchEnd,
     _phSheetToggle, _phSheetTouchStart, _phSheetTouchMove, _phSheetTouchEnd, _phPull, _phOfferMore,
   };
 })();

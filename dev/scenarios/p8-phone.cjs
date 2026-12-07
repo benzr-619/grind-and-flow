@@ -39,16 +39,18 @@ module.exports = {
     expect(await page.evaluate(() => Data.recurringTasks().length) === 1 && !(await page.$('.ph-off-row[data-id="r"]')), 'recurring completed + respawned');
     await page.click('.ph-sheet-grab'); await page.waitForTimeout(300);
     // capture with chips
-    await page.fill('#ph-input', 'Renew hospital badge');
-    await page.click('.ph-chip >> text=asap');
-    await page.click('.ph-chip >> text=EDBA');
-    await page.click('.ph-save');
+    await page.tap('#ph-fab');
+    await page.fill('#ph-cap-title', 'Renew hospital badge');
+    await page.tap('.ph-cc:has(span:text-is("asap"))');
+    await page.tap('.ph-cc:has(span:text-is("EDBA"))');
+    await page.tap('.ph-cap-save');
     const t = await page.evaluate(() => Data.openTasks().find(x => x.title === 'Renew hospital badge'));
     expect(t && t.urgency === 'asap' && t.area === 'EDBA' && t.source === 'phone', 'captured with chips');
-    expect(await page.inputValue('#ph-input') === '', 'input cleared');
-    await page.fill('#ph-input', 'water plants every 1w');
-    await page.press('#ph-input', 'Enter'); await page.waitForTimeout(100);
-    expect(await page.evaluate(() => Data.recurringTasks().some(x => x.title === 'Water plants')), 'every via phone');
+    expect(await page.inputValue('#ph-cap-title') === '', 'input cleared');
+    // the phone title is plain text since 2026-12-07 — "every 1w" stays in the title
+    await page.fill('#ph-cap-title', 'water plants every 1w');
+    await page.press('#ph-cap-title', 'Enter'); await page.waitForTimeout(100);
+    expect(await page.evaluate(() => Data.openTasks().some(x => x.title === 'Water plants every 1w') && !Data.recurringTasks().some(x => x.title.startsWith('Water plants'))), 'no parsing on the phone');
     console.log('  phone assertions passed');
   },
 };
