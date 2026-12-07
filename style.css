@@ -774,16 +774,6 @@ body.kbd-hints .ol-start[data-sc] { opacity: 1; } /* the ⌥S hold-hint shows it
 .lg-sub { font-size: 13px; color: var(--ol-grey); }
 .lg-areas { display: flex; flex-wrap: wrap; gap: 20px; margin-bottom: 48px; font-size: 13px; color: var(--ol-ink-2); }
 .lg-none { color: var(--ol-faint); }
-/* hours by area with bars (2026-12-07) — the phone Log */
-.lg-sum { margin-bottom: 48px; }
-.lg-sum-row { display: grid; grid-template-columns: 84px 1fr 72px; align-items: center; gap: 16px; padding: 5px 0; font-size: 14px; color: var(--ol-ink-2); }
-.lg-sum-a { white-space: nowrap; }
-.lg-sum-bar { display: block; height: 3px; }
-.lg-sum-bar span { display: block; height: 100%; border-radius: 2px; background: var(--ol-grey-2); opacity: .45; }
-.lg-sum-v { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.lg-sum-row.zero { color: var(--ol-faint); }
-.lg-sum-total { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--ol-line); color: var(--ol-ink); font-weight: 500; }
-.lg-sum-total .lg-big { font-size: 20px; font-weight: 400; }
 .lg-day { margin-bottom: 32px; }
 .lg-day-head { display: flex; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid var(--ol-line); font-size: 13px; font-weight: 500; }
 .lg-day-head span + span { font-weight: 400; color: var(--ol-grey); }
@@ -866,8 +856,9 @@ body.kbd-hints .ol-start[data-sc] { opacity: 1; } /* the ⌥S hold-hint shows it
   .ph-lg-nav { width: 44px; height: 44px; border: none; background: none; font-size: 20px; color: var(--ol-grey); }
   .ph-lg-nav[disabled] { opacity: .3; }
   .ph-lg-lbl { min-width: 120px; text-align: center; }
-  .ph-app .lg-sum { margin-bottom: 32px; }
-  .ph-app .lg-sum-row { grid-template-columns: 76px 1fr 72px; gap: 12px; padding: 6px 0; font-size: 15px; }
+  .ph-app .lg-total { gap: 12px; }
+  .ph-app .lg-big { font-size: 40px; }
+  .ph-app .lg-areas { gap: 6px 16px; margin-bottom: 32px; font-size: 14px; }
   .ph-lg-day { margin-bottom: 24px; }
   .ph-lg-dh { display: flex; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid var(--ol-line); font-size: 13px; font-weight: 500; }
   .ph-lg-dh span + span { font-weight: 400; color: var(--ol-grey); }

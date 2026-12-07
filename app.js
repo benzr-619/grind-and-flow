@@ -1352,7 +1352,7 @@ const App = (() => {
     const sc = document.getElementById('ph-scroll'); if (sc) sc.scrollTop = 0;
   }
   function _phLogWeek(d) { _logWeek = Math.min(0, _logWeek + d); _renderPhone(); }
-  // Read-only Log: week ‹ › · hours by area (bars) + total · finished rows by day, newest first.
+  // Read-only Log: week ‹ › · big total + areas line (same as desktop) · finished rows by day, newest first.
   function _phRenderLog(root) {
     const L = _logData(_logWeek);
     root.querySelector('.ph-date').textContent = '';
@@ -1372,10 +1372,10 @@ const App = (() => {
     document.getElementById('ph-scroll').innerHTML = `
       <div class="ph-lg-week">
         <button type="button" class="ph-lg-nav" onclick="App._phLogWeek(-1)" aria-label="Previous week">‹</button>
-        <span class="ph-lg-lbl">${_logWeekLabel(_logWeek, L.mon)}</span>
+        <span class="ph-lg-lbl">week of ${L.mon.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
         <button type="button" class="ph-lg-nav" onclick="App._phLogWeek(1)" aria-label="Next week" ${_logWeek >= 0 ? 'disabled' : ''}>›</button>
       </div>
-      ${_logSummaryHtml(L)}
+      ${_logTopHtml(L)}
       ${days || '<p class="ph-empty">Nothing logged this week.</p>'}`;
   }
 
@@ -2429,7 +2429,7 @@ const App = (() => {
   // its task (archive.time_spent × 60 when the task has no events at all — pre-events
   // history); time this week on a task finished in another week shows as a read-only
   // "· finished <date>" row on the day it was logged, still-open tasks as "· still open".
-  // Desktop and phone share _logData + _logSummaryHtml. The Log always opens on this week.
+  // Desktop and phone share _logData + _logTopHtml. The Log always opens on this week.
   let _logWeek = 0;
   // Takes seconds; rounds once, for display (never sum rounded minutes).
   function _logFmtMin(secs) {
@@ -2482,30 +2482,10 @@ const App = (() => {
     days.forEach(d => byDay[d].forEach(r => { total += r.m; const k = r.area || 'No area'; areas[k] = (areas[k] || 0) + r.m; }));
     return { mon, days, byDay, total, areas };
   }
-  function _logWeekLabel(offset, mon) {
-    if (offset === 0) return 'this week';
-    if (offset === -1) return 'last week';
-    const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
-    const f = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    return mon.getMonth() === sun.getMonth() ? `${f(mon)} – ${sun.getDate()}` : `${f(mon)} – ${f(sun)}`;
-  }
-  // Phone Log summary: hours by area (every area always, "No area" only when it has time),
-  // thin bars sized to the biggest area, then the week total. (Desktop keeps its big
-  // total + one line of areas — the user preferred that look, 2026-12-07.)
-  function _logSummaryHtml(L) {
-    const keys = [...Data.AREAS, ...(L.areas['No area'] ? ['No area'] : [])];
-    const max = Math.max(0, ...keys.map(k => L.areas[k] || 0));
-    const row = k => {
-      const s = L.areas[k] || 0, pct = max ? Math.max(s ? 2 : 0, Math.round(s / max * 100)) : 0;
-      return `<div class="lg-sum-row${s ? '' : ' zero'}" data-area="${esc(k)}">
-        <span class="lg-sum-a">${esc(k)}</span>
-        <span class="lg-sum-bar" aria-hidden="true"><span style="width:${pct}%"></span></span>
-        <span class="lg-sum-v">${_logFmtMin(s)}</span></div>`;
-    };
-    return `<section class="lg-sum" aria-label="Hours by area">
-      ${keys.map(row).join('')}
-      <div class="lg-sum-row lg-sum-total"><span class="lg-sum-a">Total</span><span class="lg-sum-bar" aria-hidden="true"></span><span class="lg-sum-v lg-big">${L.total ? _logFmtMin(L.total) : '0m'}</span></div>
-    </section>`;
+  // Top of the Log (desktop + phone): big week total, then one line of areas with time.
+  function _logTopHtml(L) {
+    return `<div class="lg-total"><span class="lg-big">${L.total ? _logFmtMin(L.total) : '0m'}</span><span class="lg-sub">focused ${_logWeek === 0 ? 'this week' : 'that week'}</span></div>
+        <div class="lg-areas">${[...Data.AREAS, 'No area'].filter(a => L.areas[a] != null).map(a => `<span>${esc(a)} ${_logFmtMin(L.areas[a])}</span>`).join('') || '<span class="lg-none">nothing finished yet</span>'}</div>`;
   }
   function _logRowNote(r) {
     if (r.open) return ' <span class="lg-open">· still open</span>';
@@ -2544,8 +2524,7 @@ const App = (() => {
         </span>
       </header>
       <main class="lg-main">
-        <div class="lg-total"><span class="lg-big">${L.total ? _logFmtMin(L.total) : '0m'}</span><span class="lg-sub">focused ${_logWeek === 0 ? 'this week' : 'that week'}</span></div>
-        <div class="lg-areas">${[...Data.AREAS, 'No area'].filter(a => L.areas[a] != null).map(a => `<span>${esc(a)} ${_logFmtMin(L.areas[a])}</span>`).join('') || '<span class="lg-none">nothing finished yet</span>'}</div>
+        ${_logTopHtml(L)}
         ${dayHtml || '<p class="ol-empty">No finished tasks this week.</p>'}
       </main>`;
   }

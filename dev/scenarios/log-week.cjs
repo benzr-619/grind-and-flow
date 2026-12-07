@@ -1,4 +1,4 @@
-// Log by week (2026-12-07): hours by area at the top (desktop + phone), time attributed
+// Log by week (2026-12-07): big week total + areas line at the top (desktop + phone, no bars), time attributed
 // to the day it was WORKED (event `at`), every time source counted — focus session, flow
 // session, live/past block, done-with-time, pre-events time_spent, no-area, deleted task.
 // The Log always opens on this week; ‹ › step weeks. Phone: Today · Log nav, read-only Log,
@@ -40,9 +40,6 @@ module.exports = {
   run: async (page, { mobile }) => {
     const expect = (c, m) => { if (!c) throw new Error('assert: ' + m); };
     const wait = (ms = 200) => page.waitForTimeout(ms);
-    const sum = () => page.$$eval('.lg-sum-row', e => e.map(r => r.querySelector('.lg-sum-a').textContent + ' ' + r.querySelector('.lg-sum-v').textContent).join(' | '));
-    const THIS = 'Research 30m | AMD 30m | EDBA 45m | Home 1h 00m | Clinical 25m | No area 15m | Total 3h 25m';
-    const LAST = 'Research 50m | AMD 40m | EDBA — | Home 30m | Clinical — | No area 10m | Total 2h 10m';
     // Desktop keeps the big total + one line of areas (user's call); phone has the bar rows.
     const dsum = async () => (await page.$$eval('.lg-areas span', e => e.map(x => x.textContent))).join(' | ') + ' | Total ' + await page.textContent('.lg-big');
     const DTHIS = 'Research 30m | AMD 30m | EDBA 45m | Home 1h 00m | Clinical 25m | No area 15m | Total 3h 25m';
@@ -85,8 +82,9 @@ module.exports = {
     expect(await vis('#ph-fab') && await vis('#ph-handle'), '+ and Plan on Today');
     await page.tap('.ph-nav-b[data-v="log"]'); await wait();
     expect(!(await vis('#ph-fab')) && !(await vis('.ph-dock')), '+ and Plan hidden on Log');
-    expect(await sum() === THIS, 'phone this week: ' + await sum());
-    expect((await page.textContent('.ph-lg-lbl')) === 'this week', 'phone label');
+    expect(await dsum() === DTHIS, 'phone this week: ' + await dsum());
+    expect(!(await page.$('.lg-sum, .lg-sum-bar')), 'no bars on the phone');
+    expect((await page.textContent('.ph-lg-lbl')).startsWith('week of '), 'phone label');
     expect(!(await page.$('#ph-scroll .lg-m-edit, #ph-scroll .lg-a-edit, #ph-scroll .lg-acts')), 'read-only');
     const days = await page.$$eval('.ph-lg-dh', e => e.map(d => d.firstElementChild.textContent));
     expect(days.length === 1, 'only days with entries: ' + days);
@@ -94,12 +92,12 @@ module.exports = {
     expect(prow.some(r => r.startsWith('Fixed sink') && r.includes('Home') && r.includes('1h 00m')), 'row area + time: ' + prow);
     await page.screenshot({ path: 'dev/log-week-mobile.png' });
     await page.tap('button[aria-label="Previous week"]'); await wait();
-    expect(await sum() === LAST, 'phone last week: ' + await sum());
+    expect(await dsum() === DLAST, 'phone last week: ' + await dsum());
     const ld = await page.$$eval('.ph-lg-dh', e => e.map(d => d.firstElementChild.textContent));
     expect(ld.length === 4 && new Date(ld[0] + ' 2026') >= new Date(ld[1] + ' 2026'), 'last week days, newest first: ' + ld);
     await page.tap('.ph-nav-b[data-v="today"]'); await wait();
     expect(await vis('#ph-fab') && await page.$('.ph-date') && (await page.textContent('.ph-date')).length > 0, 'back on Today: + and date');
     await page.tap('.ph-nav-b[data-v="log"]'); await wait();
-    expect(await sum() === THIS, 'phone Log reopens on this week');
+    expect(await dsum() === DTHIS, 'phone Log reopens on this week');
   },
 };
