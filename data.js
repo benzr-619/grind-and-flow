@@ -6,7 +6,7 @@
 // exist in Supabase from the old app but are no longer read or written.)
 
 const Data = (() => {
-  let _state  = { tasks: [], archive: [], events: [] };
+  let _state  = { tasks: [], archive: [], events: [], shifts: [] };
   let _client = null;  // injected by auth.js via Data.setClient()
 
   // ── Client injection ──
@@ -181,15 +181,36 @@ const Data = (() => {
   // Load — async, called from App.init()
   // ─────────────────────────────────────────────
 
+  // Clinical shifts (2026-12-07) — read-only here; written only by the sync-shifts function.
+  function _shiftFromDb(r) { return { id: r.id, startAt: r.start_at, endAt: r.end_at, title: r.title || '' }; }
+
+  // Asks the sync-shifts edge function to re-read the ShiftAdmin feed for [from, to)
+  // (ISO timestamps) and replaces that window in _state with what it returns. Silent:
+  // any failure keeps what's stored. Resolves true when the stored shifts changed.
+  async function syncShifts(from, to) {
+    if (!_client || !_client.functions) return false;
+    try {
+      const { data, error } = await _client.functions.invoke('sync-shifts', { body: { from, to } });
+      if (error || !data || !Array.isArray(data.shifts)) return false;
+      const f = Date.parse(from), t = Date.parse(to);
+      const inWin = s => { const x = Date.parse(s.startAt); return x >= f && x < t; };
+      const before = JSON.stringify(_state.shifts.filter(inWin).sort((a, b) => a.id < b.id ? -1 : 1));
+      const fresh = data.shifts.map(_shiftFromDb).sort((a, b) => a.id < b.id ? -1 : 1);
+      _state.shifts = _state.shifts.filter(s => !inWin(s)).concat(fresh);
+      return JSON.stringify(fresh) !== before;
+    } catch (e) { return false; }
+  }
+
   async function load() {
-    _state = { tasks: [], archive: [], events: [] };
+    _state = { tasks: [], archive: [], events: [], shifts: [] };
     if (!_client) { console.error('[Data] load called before setClient()'); return _state; }
     try {
       const uid = await _uid();
-      const [tr, ar, ev] = await Promise.all([
+      const [tr, ar, ev, sh] = await Promise.all([
         _client.from('tasks').select('*').eq('user_id', uid),
         _client.from('archive').select('*').eq('user_id', uid),
         _client.from('task_events').select('*').eq('user_id', uid),
+        _client.from('shifts').select('id,start_at,end_at,title').eq('user_id', uid),
       ]);
       if (tr.error) throw tr.error;
       if (ar.error) console.warn('[Data] archive load error:', ar.error.message);
@@ -198,6 +219,7 @@ const Data = (() => {
         tasks:   (tr.data || []).map(_taskFromDb),
         archive: (ar.data || []).map(_archFromDb),
         events:  (ev.data || []).map(_eventFromDb),
+        shifts:  sh.error ? [] : (sh.data || []).map(_shiftFromDb),
       };
     } catch (e) {
       console.error('[Data] load failed:', e.message);
@@ -530,12 +552,13 @@ const Data = (() => {
   function recurringTasks() { return _state.tasks.filter(x => x.status === 'recurring'); }
   function ideas()          { return _state.tasks.filter(x => x.status === 'idea'); }
   function events()         { return _state.events || []; }
+  function shifts()         { return _state.shifts || []; }
 
   return {
     setClient, load, get, findItem,
     upsertTask, deleteItem, archiveItemWithDate, restoreFromArchive, deleteFromArchive,
     AREAS, localToday, addTask, pullToToday, sendBack, reorderToday, completeTask, logEvent, setEventMinutes, patchEventMeta,
     todayPosition, snapshotPriorDay, logEntry, setLoggedSeconds, setArchiveArea,
-    todayList, openTasks, recurringTasks, ideas, events,
+    todayList, openTasks, recurringTasks, ideas, events, shifts, syncShifts,
   };
 })();

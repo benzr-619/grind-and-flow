@@ -65,3 +65,7 @@ All four app tables exist in the `public` schema with RLS enabled:
 
 ## Quick tasks (2026-12-01) — no migration
 - `tasks.effort` is now in use: `'S'` = quick, else null (the existing check allows S/M/L; the app only writes S). Recurring spawns copy it. `archive` has no effort column — a finished task's quick flag isn't kept in history.
+
+## Shifts table + edge function (2026-12-07)
+- Migration `shifts`: table `shifts` (id text PK = ICS UID, user_id default auth.uid(), start_at, end_at, title, synced_at), RLS one policy `auth.uid() = user_id` for all, index `(user_id, start_at)`.
+- Edge function `sync-shifts` (verify_jwt on), source `supabase/functions/sync-shifts/index.ts` — deploy that file with `deploy_edge_function`. Secret `SHIFTADMIN_ICS_URL` is set by the user in the dashboard (the MCP can't set secrets; the Supabase CLI isn't installed). pg_cron / pg_net are available but **not** enabled — no scheduled sync. Details: [shifts rule](./shifts.md).

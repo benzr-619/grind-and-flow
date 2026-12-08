@@ -180,6 +180,18 @@ const App = (() => {
     setTimeout(() => { Data.snapshotPriorDay(); renderBoard(); _scheduleMidnight(); }, midnight - now);
   }
 
+  // Clinical shifts: re-read ShiftAdmin for last week + this week (local Mon → next Mon),
+  // at most every 6h — on load and when the tab comes back. Last sync time is in memory
+  // only. Silent on failure; re-renders the Log only when something changed.
+  const SHIFT_SYNC_MS = 6 * 3600e3;
+  let _shiftSyncAt = 0;
+  function _maybeSyncShifts() {
+    if (Date.now() - _shiftSyncAt < SHIFT_SYNC_MS) return;
+    _shiftSyncAt = Date.now();
+    const from = _logMonday(-1).toISOString(), to = _logMonday(1).toISOString();
+    Data.syncShifts(from, to).then(changed => { if (changed && olView === 'log' && !_isMobile()) renderBoard(); });
+  }
+
   // ── Init ── (called only by auth.js)
   async function init() {
     _initialized = true;
@@ -189,6 +201,7 @@ const App = (() => {
     _startClock();
     _scheduleMidnight();
     renderBoard();
+    _maybeSyncShifts();
     window.addEventListener('resize', _onResize);
     document.addEventListener('keydown', _onShortcutKey);
     document.addEventListener('keyup', _onShortcutKeyUp);
@@ -201,6 +214,7 @@ const App = (() => {
       // Tab came back into view — re-sync the timer from the wall clock so time that
       // passed while the browser throttled setInterval is applied at once.
       if (document.visibilityState === 'visible' && timerRunning) _timerTick();
+      if (document.visibilityState === 'visible') _maybeSyncShifts();
     });
   }
 
@@ -2480,11 +2494,20 @@ const App = (() => {
     });
     let total = 0; const areas = {};
     days.forEach(d => byDay[d].forEach(r => { total += r.m; const k = r.area || 'No area'; areas[k] = (areas[k] || 0) + r.m; }));
-    return { mon, days, byDay, total, areas };
+    // Clinical shifts (2026-12-07): kept apart — never in total / areas. A shift belongs to
+    // the week (local) it starts in, all of it; it counts only once it has ended.
+    const nowMs = Date.now();
+    const shiftSecs = Data.shifts().reduce((s, x) => {
+      const a = Date.parse(x.startAt), b = Date.parse(x.endAt);
+      return inWeek.has(Data.localToday(new Date(a))) && b <= nowMs && b > a ? s + (b - a) / 1000 : s;
+    }, 0);
+    return { mon, days, byDay, total, areas, shiftSecs };
   }
   // Top of the Log (desktop + phone): big week total, then one line of areas with time.
-  function _logTopHtml(L) {
-    return `<div class="lg-total"><span class="lg-big">${L.total ? _logFmtMin(L.total) : '0m'}</span><span class="lg-sub">focused ${_logWeek === 0 ? 'this week' : 'that week'}</span></div>
+  // withShifts: desktop only — shifts never show on the phone.
+  function _logTopHtml(L, withShifts) {
+    const sh = withShifts && L.shiftSecs ? `<span class="lg-shifts">shifts · ${Math.round(L.shiftSecs / 360) / 10}h</span>` : '';
+    return `<div class="lg-total"><span class="lg-big">${L.total ? _logFmtMin(L.total) : '0m'}</span><span class="lg-sub">focused ${_logWeek === 0 ? 'this week' : 'that week'}</span>${sh}</div>
         <div class="lg-areas">${[...Data.AREAS, 'No area'].filter(a => L.areas[a] != null).map(a => `<span>${esc(a)} ${_logFmtMin(L.areas[a])}</span>`).join('') || '<span class="lg-none">nothing finished yet</span>'}</div>`;
   }
   function _logRowNote(r) {
@@ -2524,7 +2547,7 @@ const App = (() => {
         </span>
       </header>
       <main class="lg-main">
-        ${_logTopHtml(L)}
+        ${_logTopHtml(L, true)}
         ${dayHtml || '<p class="ol-empty">No finished tasks this week.</p>'}
       </main>`;
   }

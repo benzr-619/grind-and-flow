@@ -21,6 +21,7 @@ New area-specific detail is appended directly to a targeted `.claude/rules/<area
 - [nth-weekday recurrence](./.claude/rules/recurring-tasks.md#nth-weekday-recurrence--every-2nd-and-4th-monday-2026-11-26) — `every 2nd and 4th mon` / `every last fri` → `recurrenceNth`; anchored next date starts after the later of completion and due date.
 - [Supabase MCP](./.claude/rules/supabase-mcp.md) — project id, migrations (incl. `one_list_model`), gotchas.
 - [Recurring completion without a prompt + per-row write order](./.claude/rules/recurring-tasks.md#no-confirm-prompt--completed-rows-actually-leave-tasks-2026-12-01) — anchored spawns directly (`_recurNextNote` flash/toast); `data.js` `_inOrder` chains every write per table+id so a delete can't be overtaken by an earlier upsert.
+- [Shift hours in the Log](./.claude/rules/shifts.md) — ShiftAdmin iCal → edge function `sync-shifts` (URL only in the secret `SHIFTADMIN_ICS_URL`) → `shifts` table; syncs last week + this week only, on load / tab visible, ≤ every 6h; exclusion patterns in the function; desktop Log line "shifts · 21h" (ended shifts, by start week), never in totals, never on the phone.
 - `.claude/rules/_retired/` — Tasks board, Projects canvas, Week view, Inbox Review (deleted 2026-11-25; history only).
 
 ---
@@ -70,6 +71,7 @@ Initializes the Supabase client, resolves the session, renders the sign-in overl
 
 ### `data.js` — Persistence layer
 All Supabase reads/writes. Optimistic: every mutation updates in-memory `_state` (`tasks`, `archive`, `events`) immediately, then syncs in the background. Field mappers camelCase ↔ snake_case.
+- Shifts (2026-12-07): `shifts()`, `syncShifts(from, to)` (invokes the `sync-shifts` edge function — the only `functions.invoke` in the app).
 - Generic: `load`, `get`, `findItem`, `upsertTask`, `deleteItem`, `archiveItemWithDate`, `restoreFromArchive`, `deleteFromArchive`.
 - One List: `addTask({title, urgency, dueDate, area, toToday, isIdea, source, notes, recur})` (the single creation path; `recur` = recurrence fields → status `recurring`), `pullToToday(id, meta?)`, `sendBack`, `reorderToday(ids, movedId?)`, `completeTask(id, {minutes, seconds, dateStr, meta})` (archives immediately; `meta` merges over the position meta), `logEntry({kind:'block'|'done', title, area, seconds, meta})` (log-only archive row + `done` event — never a task), `setLoggedSeconds(archiveId, secs)` (Log inline edit), `setArchiveArea(archiveId, area)` (Log area edit — AREAS or null, archive only), `addTask({…, todayTop})`, `logEvent(taskId, event, minutes?, meta?, seconds?)`, `setEventMinutes(eventId, m, seconds?)`, `patchEventMeta(eventId, patch)`, `todayPosition(id)` → `{position, todaySize}`, `snapshotPriorDay()` (lazy `day_snapshot` telemetry, called from `init()` and the midnight timer). Selectors: `todayList()`, `openTasks()`, `recurringTasks()`, `ideas()`, `events()`. `localToday()` (local YYYY-MM-DD — never `toISOString`), `AREAS`.
 **Must not:** render UI, touch the DOM, or know about auth beyond the injected client.
@@ -97,7 +99,7 @@ Tokens in `:root`: `--ol-*` + `--area-*` + `--font-ol` for the app; legacy `--pa
 
 ## Data Model
 
-Tables in use: `tasks`, `archive`, `task_events` — all scoped by `user_id`, RLS `auth.uid() = user_id`. Still in Supabase but **unused** since 2026-11-25: `projects`, `tags`, `commitments`.
+Tables in use: `tasks`, `archive`, `task_events`, `shifts` — all scoped by `user_id`, RLS `auth.uid() = user_id`. Still in Supabase but **unused** since 2026-11-25: `projects`, `tags`, `commitments`.
 
 ### `tasks`
 
@@ -129,6 +131,9 @@ Same shape as tasks (lean subset) plus `archived_at` (completion date, text YYYY
 
 ### `task_events` — activity log
 `id` text PK, `user_id` (default `auth.uid()`), `task_id` text (no FK), `event` check `added`/`offered`/`pulled`/`sent_back`/`started`/`done`/`reordered`/`day_snapshot`, `at` timestamptz, `minutes` int nullable (rounded), `seconds` int nullable (exact Focus work seconds, 2026-11-27+; migration `task_events_seconds`), `meta` jsonb nullable (ranking telemetry — shapes in [one-list rule § Ranking telemetry](./.claude/rules/one-list.md#ranking-telemetry-2026-11-26); migration `task_events_meta`). Index `(user_id, at)`. A Focus session's work time (seconds + rounded minutes) lives on exactly one event: its `started` row (ended with Back to Today) or its `done` row (ended with Done). `offered` is logged once per task per day.
+
+### `shifts` — worked clinical shifts (2026-12-07, migration `shifts`)
+`id` text PK (ICS UID), `user_id`, `start_at`, `end_at` timestamptz, `title`, `synced_at`. Written only by the `sync-shifts` edge function (source in `supabase/functions/sync-shifts/`); the app only reads. See [shifts rule](./.claude/rules/shifts.md).
 
 **Fresh start (2026-11-25, migration `one_list_model`):** all open/recurring tasks were deleted (old list snapshot: `Grind-and-Flow-snapshot-2026-11-25.docx`, kept outside the repo and purged from git history 2026-11-26 — `*.docx` is gitignored); the 1 done task moved into `archive`.
 
@@ -174,6 +179,7 @@ None. (The old `gf-completion-dates` key is no longer used.) All user state live
 - **Focus** (reworked 2026-11-27) — pop-out (Document PiP) by default, opened inside the start click/keypress; full-screen overlay fallback; Today stays usable with an "in focus: title · clock" line; closing the window = Back to Today; Done closes it and flashes "✓ title · Nm" (no start-next); flow mode (⌥W, ⌥⇧S); work time tracked in seconds, including waiting at a work→break boundary; Skip at that boundary skips the break; `started`/`done` events with seconds + minutes (+ `meta.flow`; `started` also `{position, todaySize}`). Live **blocks** (entry bar `block`) run here in flow and log once when they end.
 - **Recurring** — rolling + anchored, spawn on completion (no prompt — anchored goes straight to the rule's next date and flashes "↻ next: Tue Dec 8"; no rule → undated), backdated completion, alternating pairs; edited via the recurring modal.
 - **Log** — opens on this week (‹ › to step); big week total + totals by area on top; days → finished tasks (✓), blocks and "still open" / "finished <date>" time rows → minutes. Time counts on the day it was worked (events, falling back to `time_spent` for pre-events history). Quiet restore/delete, inline minute and area edit on hover.
+- **Shift hours** (2026-12-07) — desktop Log shows "shifts · Nh" beside the week total for worked ShiftAdmin shifts that have ended, by the week they start in; not in the total or area totals; hidden for weeks without shifts. Synced (last week + this week) on load, ≤ every 6h. Not yet checked against the real feed in the browser.
 - **Phone Log** (2026-12-07) — Today · Log text nav at the top (Everything left out for now); read-only Log: week ‹ ›, the desktop's big total + areas line, finished rows by day (newest first, empty days skipped) with area + time. The + and the Plan handle show on Today only.
 - **Phone** (2026-12-07) — numbered Today with the line after 10; swipe right = done, left = not today (colored strip, 35% commit, 4s undo incl. recurring); long-press + drag reorder; "Plan · N offered" handle → slide-up sheet with the desktop Offered list (pinned due recurring + ✓, + adds to the end of Today with the same `offered`/`pulled` telemetry); no capture bar.
 - **Phone capture** (2026-12-07) — floating + (bottom-right, hidden while Plan is open) → entry sheet above the keyboard: plain title + chips (area · asap / soonish / in 3d / in 1w / pick date / idea · + Today / quick / done with optional time). Same `Data.addTask` / `Data.logEntry` calls as the desktop bar; Return saves and keeps the sheet open; swipe down / tap outside closes; ~2s toast "Added · EDBA · soonish". The phone can no longer create recurring tasks (no title parsing).

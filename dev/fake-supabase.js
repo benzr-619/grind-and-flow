@@ -4,7 +4,7 @@
 (function () {
   const UID = '00000000-0000-0000-0000-000000000001';
   const db = window.__FAKE_DB = window.__FAKE_DB || {};
-  ['projects','tasks','archive','tags','commitments','task_events'].forEach(t => { db[t] = db[t] || []; });
+  ['projects','tasks','archive','tags','commitments','task_events','shifts'].forEach(t => { db[t] = db[t] || []; });
   window.__FAKE_LOG = [];
   function q(table) {
     const st = { table, op: 'select', filters: [], rows: null };
@@ -12,13 +12,14 @@
       select() { return api; },
       eq(k, v) { st.filters.push([k, v]); return api; },
       gte(k, v) { st.filters.push([k, v, 'gte']); return api; },
+      lt(k, v) { st.filters.push([k, v, 'lt']); return api; },
       order() { return api; }, limit() { return api; },
       upsert(rows) { st.op = 'upsert'; st.rows = [].concat(rows); return api; },
       insert(rows) { st.op = 'insert'; st.rows = [].concat(rows); return api; },
       delete() { st.op = 'delete'; return api; },
       then(res, rej) {
         const T = db[table] || (db[table] = []);
-        const match = r => st.filters.every(([k, v, m]) => m === 'gte' ? r[k] >= v : r[k] === v);
+        const match = r => st.filters.every(([k, v, m]) => m === 'gte' ? r[k] >= v : m === 'lt' ? r[k] < v : r[k] === v);
         let out = { data: null, error: null };
         if (st.op === 'select') out.data = T.filter(match).map(r => ({ ...r }));
         else if (st.op === 'upsert' || st.op === 'insert') {
@@ -41,6 +42,21 @@
     createClient() {
       return {
         from: q,
+        // Stand-in for the sync-shifts edge function: window.__FAKE_SHIFT_FEED = worked
+        // shifts (db rows; exclusion happens server-side, so the fake feed is already
+        // filtered). Replaces db.shifts whose start_at is in [from, to) with the feed's rows
+        // in that window. __FAKE_SYNC_FAIL → an error like a failed fetch. Calls are logged
+        // in window.__FAKE_SYNC_CALLS.
+        functions: {
+          invoke: async (name, { body } = {}) => {
+            (window.__FAKE_SYNC_CALLS = window.__FAKE_SYNC_CALLS || []).push({ name, body });
+            if (name !== 'sync-shifts' || window.__FAKE_SYNC_FAIL) return { data: null, error: { message: 'fake failure' } };
+            const f = Date.parse(body.from), t = Date.parse(body.to);
+            const inWin = r => { const x = Date.parse(r.start_at); return x >= f && x < t; };
+            db.shifts = db.shifts.filter(r => !inWin(r)).concat((window.__FAKE_SHIFT_FEED || []).filter(inWin).map(r => ({ ...r, user_id: UID })));
+            return { data: { shifts: db.shifts.filter(inWin).map(r => ({ ...r })) }, error: null };
+          },
+        },
         auth: {
           getSession: async () => ({ data: { session }, error: null }),
           // window.__FAKE_UID_DELAY (ms) simulates the real network round trip — the
