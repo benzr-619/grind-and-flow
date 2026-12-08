@@ -157,6 +157,18 @@ module.exports = {
     await page.evaluate(() => App.olGo('log')); await wait(200);
     const big = await page.textContent('.lg-big');
     expect(big.trim() === '24m', 'log total (15 + 2 + 7): ' + big);
+
+    // ── D. Flow picks up the task's time so far: earlier sessions (2 + 7) + 3 min of focus now ──
+    await page.evaluate(() => App.olGo('today')); await wait(200);
+    await page.click('.ol-start'); await wait(300);
+    await run(3 * MIN); await wait(100);
+    await page.click('#focus-orb-controls [data-sc="flow"]'); await wait(100);
+    near(clockSecs(await page.textContent('#focus-clock-time')), 12 * 60, 2, 'flow starts from the task total (12:00)');
+    await run(1 * MIN); await wait(100);
+    near(clockSecs(await page.textContent('#focus-clock-time')), 13 * 60, 2, 'flow keeps counting up');
+    await page.click('#focus-orb-controls >> text=Back to Today'); await wait(200);
+    const startedD = (await ev()).filter(e => e.event === 'started' && e.taskId === 'b').pop();
+    near(startedD.seconds, 4 * 60, 3, 'only this session\'s 4 min logged (no double count)');
     console.log('  flow-mode assertions passed');
   },
 };

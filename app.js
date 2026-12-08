@@ -54,7 +54,7 @@ const App = (() => {
   // Flow mode — the current work segment never ends; the clock counts up. In-memory,
   // reset whenever a session starts or ends. _flowUsed → meta.flow on started/done.
   let _flowMode = false, _flowUsed = false;
-  let _flowSecs = 0, _flowSince = 0; // flow clock (excludes pauses)
+  let _priorSecs = 0; // flow clock base: the task's time from earlier sessions
   // Session work time in seconds (wall clock) — see _syncCounters.
   let _workSecs = 0, _workSince = 0;
   // A live time block (entry bar "block", 2026-11-29): a log-only Focus session in flow.
@@ -578,12 +578,20 @@ const App = (() => {
     const now = Date.now();
     if (_workSince) { _workSecs += (now - _workSince) / 1000; _workSince = 0; }
     if (_workCounts()) _workSince = now;
-    if (_flowSince) { _flowSecs += (now - _flowSince) / 1000; _flowSince = 0; }
-    if (_flowMode && timerRunning && timerTask) _flowSince = now;
   }
   function _workSecsNow() { return _workSecs + (_workSince ? (Date.now() - _workSince) / 1000 : 0); }
   function _workMinsNow() { return Math.round(_workSecsNow() / 60); }
-  function _flowSecsNow() { return _flowSecs + (_flowSince ? (Date.now() - _flowSince) / 1000 : 0); }
+  // Flow clock = everything already spent on the task: earlier sessions (event seconds,
+  // or time_spent for pre-events history) + this session's work time so far (focus
+  // segments, work→break overrun, earlier flow stretches).
+  function _flowSecsNow() { return _priorSecs + _workSecsNow(); }
+  function _taskPriorSecs(id) {
+    const item = Data.findItem(id);
+    if (!item) return 0; // a live block
+    const evs = Data.events().filter(e => e.taskId === id && (e.seconds != null || e.minutes));
+    if (!evs.length) return (item.timeSpent || 0) * 60;
+    return evs.reduce((a, e) => a + (e.seconds != null ? e.seconds : (e.minutes || 0) * 60), 0);
+  }
 
   // Ends the timer and returns this session's work time ({secs, mins, flow}); mins
   // (rounded) is also accrued onto item.timeSpent, which carries into the archive.
@@ -600,7 +608,7 @@ const App = (() => {
       timerTask = null;
       timerSecsRemaining = 0;
     }
-    _workSecs = 0; _workSince = 0; _flowSecs = 0; _flowSince = 0;
+    _workSecs = 0; _workSince = 0; _priorSecs = 0;
     _flowMode = false; _flowUsed = false;
     return r;
   }
@@ -723,7 +731,7 @@ const App = (() => {
   function _renderClock() {
     // The readout exists on the overlay, in the PiP hover overlay (#pip-clock-time) and
     // on Today's "in focus" line (#ol-focus-clock). Write to whichever exist.
-    // Flow counts up from when flow started; otherwise remaining time in the segment.
+    // Flow counts up from the task's total time so far; otherwise remaining time in the segment.
     let html;
     if (timerTask && _flowMode) {
       html = _fmtClock(_flowSecsNow());
@@ -782,6 +790,7 @@ const App = (() => {
     if (note && (olView === 'today' || olView === 'everything')) _olFlash(olView, note, 3200);
     _focusId = id;
     _flowMode = flow; _flowUsed = flow;
+    _priorSecs = _taskPriorSecs(id); // before this session's `started` event exists
   }
   function _openSurface(id) {
     const wantPip = _pipSupported && !_isMobile();
@@ -794,7 +803,7 @@ const App = (() => {
     const item = _focusItem(id); if (!item) return;
     if (timerTask && timerTask.id === id) { timerAtBoundary = false; _startTimer(); _renderFocusRow(); _renderTimerTrack(); return; }
     clearInterval(timerInterval);
-    _workSecs = 0; _workSince = 0; _flowSecs = 0; _flowSince = 0;
+    _workSecs = 0; _workSince = 0;
     timerTask = { ...item };
     timerSegIdx = 0;
     timerSecsRemaining = TIMER_SEQ[0].m * 60;
@@ -806,19 +815,17 @@ const App = (() => {
   }
 
   // Flow on: the current work segment never ends (no boundary, chime, notification or
-  // nudge), the clock counts up from now, Skip hides. Off: start small — the first
+  // nudge), the clock counts up from the task's time so far, Skip hides. Off: start small — the first
   // 5-minute work segment of TIMER_SEQ. Running state only (not at a boundary).
   function toggleFlow() {
     if (!timerTask || timerAtBoundary || _isBlock()) return; // a block is always flow
     if (!_flowMode) {
       _flowMode = true;
-      _flowSecs = 0; _flowSince = 0;
       if (!_flowUsed && _focusStartEventId) Data.patchEventMeta(_focusStartEventId, { flow: true });
       _flowUsed = true;
       if (timerRunning) _syncCounters(); else _startTimer();
     } else {
       _flowMode = false;
-      _flowSecs = 0; _flowSince = 0;
       timerSegIdx = 0;
       timerSecsRemaining = TIMER_SEQ[0].m * 60;
       _startTimer();
