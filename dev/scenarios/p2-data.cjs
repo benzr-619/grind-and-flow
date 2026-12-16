@@ -22,7 +22,7 @@ module.exports = {
     r.dbArea = await page.evaluate(() => window.__FAKE_DB.tasks.find(t => t.title === 'Alpha').area);
     const expect = (c, m) => { if (!c) throw new Error('assert: ' + m + ' ' + JSON.stringify(r)); };
     expect(JSON.stringify(r.today) === '["Alpha"]', 'today');
-    expect(JSON.stringify(r.open) === '["Alpha","Charlie"]', 'open');
+    expect(JSON.stringify(r.open) === '["Alpha","Charlie","Idea one"]', 'open (an idea is an open task)');
     expect(r.ideas[0] === 'Idea one', 'ideas');
     expect(r.archived, 'archived');
     expect(r.events.join() === 'added,added,pulled,added,pulled,added,pulled,sent_back,done', 'events');

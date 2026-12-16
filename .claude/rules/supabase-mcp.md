@@ -69,3 +69,6 @@ All four app tables exist in the `public` schema with RLS enabled:
 ## Shifts table + edge function (2026-12-07)
 - Migration `shifts`: table `shifts` (id text PK = ICS UID, user_id default auth.uid(), start_at, end_at, title, synced_at), RLS one policy `auth.uid() = user_id` for all, index `(user_id, start_at)`.
 - Edge function `sync-shifts` (verify_jwt on), source `supabase/functions/sync-shifts/index.ts` — deploy that file with `deploy_edge_function`. Secret `SHIFTADMIN_ICS_URL` is set by the user in the dashboard (the MCP can't set secrets; the Supabase CLI isn't installed). pg_cron / pg_net are available but **not** enabled — no scheduled sync. Details: [shifts rule](./shifts.md).
+
+## Ideas as urgency (2026-12-16)
+- Migration `urgency_idea`: `tasks_urgency_check` re-added as `urgency is null or urgency in ('asap','soonish','idea')`; `status = 'idea'` rows → `status 'open', urgency 'idea'` (2 rows). When querying real tasks, filter `urgency is distinct from 'idea'`. Straggler check (an old open tab could write one): `select id from tasks where status = 'idea'`.

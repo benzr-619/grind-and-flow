@@ -3,6 +3,7 @@
 > - Kept unchanged: `_maybeSpawnRecurrence` (now also copies `area`/`source` to the next occurrence), `_nextRollingDate`, `_nextAnchoredSuggestedDate`, `_recurDueState`, `_recurDueList`, `_completeRecurring` (now also logs a `done` task_event), `openRecurLogDate` backdating, alternating pairs, `recurrenceLastCompletedAt`.
 > - **nth-weekday recurrence (2026-11-26)** — `every 2nd and 4th mon` / `every last fri`; `tasks.recurrence_nth`. Anchored next-date now starts after the later of completion and due date. See the section at the end.
 > - **No anchored confirm prompt (2026-12-01)** — completing an anchored task spawns the next occurrence directly; `_openRecurConfirm` / `_recurConfirmSave` / `_recurConfirmDismiss` / `_recurConfirmState` and the phone bottom-sheet CSS are deleted. Every mention of the prompt below is history. See the section at the end.
+> - **Cadence from the detail popover (2026-12-16)** — `every …` in the "when" field makes a plain task recurring or changes a recurring task's cadence; see [one-list § Ideas + when](./one-list.md#ideas-are-a-priority-level--the-when-field-2026-12-16). Lead days, fixed dates and alternating pairs are still edited in the modal.
 > - Tags are retired: the modal no longer has tag fields (alternate snapshot `tags` is always `[]`). Area is edited in the detail popover.
 > - Removed: `_renderRecurringCard`, `_renderRecurDueBanner`, the "+ new recurring" column button, `openDetail`'s redirect.
 

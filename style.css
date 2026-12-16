@@ -803,11 +803,12 @@ body.kbd-hints .ol-start[data-sc] { opacity: 1; } /* the ⌥S hold-hint shows it
 .ol-detail { position: fixed; z-index: 150; width: 340px; max-height: calc(100vh - 32px); overflow: auto; box-sizing: border-box; padding: 18px 18px 14px; background: var(--ol-surface); border: 1px solid var(--ol-line); border-radius: 10px; box-shadow: 0 10px 30px rgba(23,23,23,.10), 0 1px 3px rgba(23,23,23,.06); font-family: var(--font-ol); color: var(--ol-ink); font-size: 13px; }
 .od-title { width: 100%; box-sizing: border-box; border: none; border-bottom: 1px solid var(--ol-line); padding: 0 0 8px; font-family: var(--font-ol); font-size: 17px; outline: none; background: transparent; color: var(--ol-ink); }
 .od-title:focus { border-bottom-color: var(--ol-ink); }
-.od-kind { margin-top: 6px; font-size: 12px; color: var(--ol-grey-2); }
 .od-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .od-lab { width: 54px; font-size: 12px; color: var(--ol-grey-2); }
 .od-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.od-date { font-family: var(--font-ol); font-size: 13px; padding: 4px 6px; border: 1px solid var(--ol-line-2); border-radius: 6px; background: transparent; color: var(--ol-ink); }
+.od-when { flex: 1; min-width: 0; font-family: var(--font-ol); font-size: 13px; padding: 6px 8px; border: 1px solid var(--ol-line-2); border-radius: 6px; background: transparent; color: var(--ol-ink); }
+.od-when:focus { outline: none; border-color: var(--ol-ink-2); }
+.od-when-hint { flex-basis: 100%; padding-left: 62px; font-size: 12px; color: var(--ol-hot); }
 .od-rec { font-size: 13px; color: var(--ol-ink-2); justify-content: space-between; }
 .od-notes { width: 100%; box-sizing: border-box; margin-top: 12px; min-height: 64px; padding: 8px; border: 1px solid var(--ol-line); border-radius: 6px; font-family: var(--font-ol); font-size: 13px; resize: vertical; background: transparent; color: var(--ol-ink); }
 .od-notes:focus { outline: none; border-color: var(--ol-ink-2); }

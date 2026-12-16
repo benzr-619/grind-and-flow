@@ -45,7 +45,36 @@ module.exports = {
     await page.evaluate(id => App.olOpenDetail(id), t.id);
     const rec = await page.textContent('#ol-detail .od-rec');
     expect(rec.includes('↻ 2nd & 4th Mon'), 'detail cadence: ' + rec);
-    await page.keyboard.press('Escape');
+    // "when" field: shows the cadence in bar syntax; only every … (± quick) applies.
+    const get = () => page.evaluate(id => ({ ...Data.findItem(id) }), t.id);
+    const when = async v => { await page.fill('#od-when', v); await page.press('#od-when', 'Enter'); await page.waitForTimeout(60); };
+    expect(await page.inputValue('#od-when') === 'every 2nd & 4th Mon', 'field cadence: ' + await page.inputValue('#od-when'));
+    for (const bad of ['', 'none', 'asap', 'idea', 'fri', 'quick']) {
+      await when(bad);
+      expect((await page.textContent('#od-when-hint')).includes('repeats'), `"${bad}" rejected on a recurring task`);
+    }
+    let g = await get();
+    expect(g.status === 'recurring' && g.dueDate === firstDue, 'series untouched');
+    await when('every 2nd & 4th mon quick'); g = await get();
+    expect(g.effort === 'S' && g.dueDate === firstDue, 'adding quick keeps the date');
+    await page.evaluate(id => { const x = Data.findItem(id); x.recurrenceLeadDays = 3; }, t.id);
+    await when('every 2w'); g = await get();
+    const plus14 = (() => { const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() + 14); return ymd(d); })();
+    expect(g.recurrence === 'rolling' && g.scheduledDate === plus14 && !g.dueDate && g.recurrenceWeekdays === null && g.recurrenceNth === null && g.effort === null, 'cadence → rolling: ' + JSON.stringify(g));
+    expect(g.recurrenceLeadDays === 3 && g.recurrenceSeriesId === t.recurrenceSeriesId, 'lead days + series kept');
+    expect((await page.textContent('#ol-detail .od-rec')).includes('every 2 weeks · in 14d'), 'recurrence line updated');
+    await page.evaluate(id => { const x = Data.findItem(id); x.recurrenceLeadDays = 1; }, t.id);
+    await when('every 2nd and 4th mon'); g = await get();
+    expect(g.recurrence === 'anchored' && g.dueDate === firstDue && g.recurrenceIntervalN === null && !g.scheduledDate, 'back to anchored');
+    await page.evaluate(() => App.olCloseDetail());
+    // a plain task on Today → recurring, keeps its place
+    const pid = await page.evaluate(() => Data.addTask({ title: 'Plain chore', urgency: 'asap', toToday: true }).id);
+    await page.evaluate(id => App.olOpenDetail(id), pid);
+    await when('every last fri quick');
+    g = await page.evaluate(id => ({ ...Data.findItem(id) }), pid);
+    expect(g.status === 'recurring' && g.urgency === null && g.effort === 'S' && JSON.stringify(g.recurrenceNth) === '[-1]' && g.dueDate && g.recurrenceSeriesId === pid && g.todayDate === today, 'plain → recurring: ' + JSON.stringify(g));
+    expect(await page.$('#ol-detail .od-rec'), 'recurrence line appears');
+    await page.evaluate(id => { App.olCloseDetail(); Data.deleteItem(id); }, pid);
     await page.evaluate(() => { const d = document.getElementById('ol-detail'); if (d) d.remove(); });
 
     // Edit window: weekly rule, Monday active, 2nd + 4th chips active.

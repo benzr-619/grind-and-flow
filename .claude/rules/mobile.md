@@ -1,5 +1,7 @@
 # Phone — One List (stopgap 2026-11-25; Today + gestures + Plan sheet 2026-12-07)
 
+> **2026-12-16:** the idea chip saves `urgency 'idea'` on an open task (status `idea` is retired). Ideas never show in the Plan sheet; there's no ideas filter on the phone. See [one-list § Ideas](./one-list.md#ideas-are-a-priority-level--the-when-field-2026-12-16).
+
 > **2026-12-07 wins over anything below it** — see the last section. Changed: no inline due-recurring list (they're pinned in the Plan sheet), swipe left = not today, long-press reorder, undo on recurring too, capture toast says "in Plan".
 
 Replaces the 2026-08-11 bottom-tab-bar companion (Now / Projects / Inbox), which depended on

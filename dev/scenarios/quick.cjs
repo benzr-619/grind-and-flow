@@ -33,15 +33,15 @@ module.exports = {
     expect(before.length === 12, 'OFFER_LIMIT applies with the filter off: ' + before.length);
     expect(before.includes('big-rec'), 'non-quick pinned recurring shown normally');
     // 3 named + 11 fillers ranked (q-today is on Today) + q-rec pinned = 15
-    expect((await page.textContent('.ol-qf')).replace(/\s+/g, ' ').trim() === 'quick 15', 'chip count: ' + await page.textContent('.ol-qf'));
+    expect((await page.textContent('.ol-qf[data-filter=quick]')).replace(/\s+/g, ' ').trim() === 'quick 15', 'chip count: ' + await page.textContent('.ol-qf[data-filter=quick]'));
     expect((await page.textContent('.ol-off-row[data-id="q-asap"] .ol-off-why')).includes('quick'), 'Offered marker');
-    await page.click('.ol-qf');
+    await page.click('.ol-qf[data-filter=quick]');
     const on = await ids();
     expect(on.length === 15, 'all quick tasks, past OFFER_LIMIT: ' + on.length);
     expect(!on.includes('big-rec') && !on.some(i => /^n\d/.test(i)), 'only quick: ' + on);
     expect(on.slice(0, 3).join() === 'q-rec,q-asap,q-due', 'pinned quick first, then by score: ' + on.slice(0, 4));
     expect(!(await page.$('#ol-offered .ol-more')), 'no "+ more" while filtered');
-    expect(await page.getAttribute('.ol-qf', 'aria-pressed') === 'true', 'pressed');
+    expect(await page.getAttribute('.ol-qf[data-filter=quick]', 'aria-pressed') === 'true', 'pressed');
     await page.waitForTimeout(300);
     // tasks first offered under the filter carry quickFilter + their filtered rank
     const fresh = on.filter(i => !before.includes(i));
@@ -54,9 +54,9 @@ module.exports = {
     expect(pm.quickFilter === true && pm.offeredRank === 4, 'pulled meta: ' + JSON.stringify(pm));
     expect((await page.textContent('.ol-li[data-id="q-plain"] .ol-row-meta')).includes('quick'), 'Today marker');
     expect((await page.$$eval('#ol-offered .ol-off-row', e => e.length)) === 14, 'pulled one → 14 shown');
-    await page.click('.ol-qf');
+    await page.click('.ol-qf[data-filter=quick]');
     expect((await ids()).includes('big-rec'), 'filter off → everything back');
-    await page.click('.ol-qf');
+    await page.click('.ol-qf[data-filter=quick]');
 
     // ── Entry bar ──
     const save = async (title, step2, shift) => {
@@ -76,7 +76,7 @@ module.exports = {
     t = await save('soonish thing', 'quick soonish');
     expect(t.effort === 'S' && t.urgency === 'soonish', 'quick soonish');
     t = await save('a fun idea', 'idea q');
-    expect(t.status === 'idea' && t.effort === null, 'idea wins over quick');
+    expect(t.urgency === 'idea' && t.effort === null, 'idea wins over quick');
     t = await save('plain normal', null);
     expect(t.effort === null, 'no flag by default');
     // chip: quick toggles the word, other chips keep it
@@ -107,14 +107,17 @@ module.exports = {
 
     // ── Detail popover toggle ──
     await page.evaluate(() => App.olOpenDetail('n3'));
-    await page.click('#ol-detail .ol-chip:has-text("quick")');
+    await page.fill('#od-when', 'quick'); await page.press('#od-when', 'Enter');
     expect((await get('n3')).effort === 'S', 'detail toggle on');
     await page.waitForTimeout(400);
     expect(await page.evaluate(() => window.__FAKE_DB.tasks.find(r => r.id === 'n3').effort) === 'S', 'effort synced to the DB');
-    await page.click('#ol-detail .ol-chip:has-text("quick")');
+    await page.fill('#od-when', 'none'); await page.press('#od-when', 'Enter');
     expect((await get('n3')).effort === null, 'detail toggle off');
     await page.evaluate(() => App.olOpenDetail('q-rec'));
-    expect(await page.$('#ol-detail .ol-chip:has-text("quick")'), 'recurring has the toggle');
+    expect(await page.inputValue('#od-when') === 'every Mon · quick', 'recurring shows cadence + quick: ' + await page.inputValue('#od-when'));
+    const due0 = (await get('q-rec')).dueDate;
+    await page.fill('#od-when', 'every mon'); await page.press('#od-when', 'Enter');
+    expect((await get('q-rec')).effort === null && (await get('q-rec')).dueDate === due0, 'same cadence without quick keeps the next date');
     await page.evaluate(() => App.olCloseDetail());
 
     // ── Everything: size grouping + marker ──
@@ -124,20 +127,26 @@ module.exports = {
     await page.waitForTimeout(400);
     const labels = await page.$$eval('.ev-label', e => e.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
     const quickN = await page.evaluate(() => Data.get().tasks.filter(t => (t.status === 'open' || t.status === 'recurring') && t.effort === 'S').length);
-    const ideaN = await page.evaluate(() => Data.get().tasks.filter(t => t.status === 'idea').length);
-    const restN = await page.evaluate(() => Data.get().tasks.filter(t => (t.status === 'open' || t.status === 'recurring') && t.effort !== 'S').length);
+    const ideaN = await page.evaluate(() => Data.get().tasks.filter(t => t.urgency === 'idea').length);
+    const restN = await page.evaluate(() => Data.get().tasks.filter(t => (t.status === 'open' || t.status === 'recurring') && t.effort !== 'S' && t.urgency !== 'idea').length);
     expect(labels.join('|') === `Quick ${quickN}|Everything else ${restN}|Ideas ${ideaN}`, 'size labels: ' + labels.join('|'));
     expect(await page.$('.ev-it[data-id="q-asap"] .ev-quick'), 'Everything marker');
     expect(!(await page.$('.ev-it[data-id="n1"] .ev-quick')), 'no marker on normal');
     await page.evaluate(() => App.olGo('today'));
     await page.waitForTimeout(300);
 
+    // ── One filter at a time (there's one idea from the entry-bar block) ──
+    await page.click('.ol-qf[data-filter=ideas]');
+    expect(await page.getAttribute('.ol-qf[data-filter=quick]', 'aria-pressed') === 'false', 'ideas turns quick off');
+    await page.click('.ol-qf[data-filter=quick]');
+    expect(await page.getAttribute('.ol-qf[data-filter=ideas]', 'aria-pressed') === 'false', 'quick turns ideas off');
+
     // ── Filter resets the next day ──
-    expect(await page.getAttribute('.ol-qf', 'aria-pressed') === 'true', 'still on today');
+    expect(await page.getAttribute('.ol-qf[data-filter=quick]', 'aria-pressed') === 'true', 'still on today');
     await page.clock.setSystemTime(Date.now() + 86400000);
     await page.evaluate(() => App.olGo('today'));
     await page.waitForTimeout(200);
-    expect(await page.getAttribute('.ol-qf', 'aria-pressed') === 'false', 'filter resets the next day');
+    expect(await page.getAttribute('.ol-qf[data-filter=quick]', 'aria-pressed') === 'false', 'filter resets the next day');
     console.log('  quick assertions passed');
   },
 };
@@ -156,7 +165,7 @@ async function phone(page, expect, get) {
   expect(!(await page.$$eval('#ph-cap-chips .ph-cc.on', e => e.length)), 'chips reset');
   await page.fill('#ph-cap-title', 'phone idea'); await chip('idea'); await chip('quick'); await page.tap('.ph-cap-save');
   t = await page.evaluate(() => Data.get().tasks.find(x => x.title === 'Phone idea'));
-  expect(t.status === 'idea' && t.effort === null, 'phone: idea wins');
+  expect(t.urgency === 'idea' && t.effort === null, 'phone: idea wins');
   // the phone title is plain text since 2026-12-07 — a trailing "quick" stays a word
   await page.fill('#ph-cap-title', 'typed it quick'); await page.tap('.ph-cap-save');
   t = await page.evaluate(() => Data.get().tasks.find(x => x.title === 'Typed it quick'));

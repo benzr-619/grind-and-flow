@@ -9,8 +9,8 @@ module.exports = {
   seed: () => {
     const tasks = [];
     for (let i = 0; i < 56; i++) {
-      tasks.push({ id: 'x' + i, type: 'standalone', title: `${WORDS[i % 10]} ${OBJ[(i * 7) % 10]} ${i}`, status: i % 11 === 0 ? 'idea' : 'open',
-        area: AREAS[i % 5], urgency: i % 9 === 0 ? 'asap' : i % 13 === 0 ? 'soonish' : null, date_added: ago(i * 3), tags: [], user_id: UID,
+      tasks.push({ id: 'x' + i, type: 'standalone', title: `${WORDS[i % 10]} ${OBJ[(i * 7) % 10]} ${i}`, status: 'open',
+        area: AREAS[i % 5], urgency: i % 11 === 0 ? 'idea' : i % 9 === 0 ? 'asap' : i % 13 === 0 ? 'soonish' : null, date_added: ago(i * 3), tags: [], user_id: UID,
         today_date: i < 3 ? ymd(new Date()) : null, today_order: i < 3 ? i + 1 : null });
     }
     tasks.push({ id: 'r1', type: 'standalone', title: 'Clean cat fountain', status: 'recurring', recurrence: 'rolling', recurrence_interval_n: 5, recurrence_interval_unit: 'days', scheduled_date: ago(-2), area: 'Home', tags: [], user_id: UID, date_added: ago(10) });
@@ -23,8 +23,8 @@ module.exports = {
     const labels = async () => page.$$eval('.ev-label', e => e.map(x => x.textContent.trim()));
     expect((await labels()).some(l => l.startsWith('No area')), 'no area cluster: ' + await labels());
     expect((await labels()).some(l => l.startsWith('Ideas')), 'ideas cluster');
-    expect(await page.$$eval('.ev-dot.today', e => e.length) === 2, 'today dots');
-    expect(await page.$$eval('.ev-dot.idea', e => e.length) === 6, 'idea dots');
+    expect(await page.$$eval('.ev-dot.today', e => e.length) === 3, 'today dots (x0 is an idea on Today)');
+    expect(await page.$$eval('.ev-dot.idea', e => e.length) === 5, 'idea dots');
     // legibility: no two items overlap
     const overlaps = await page.$$eval('.ev-drift', els => {
       const rs = els.map(e => e.getBoundingClientRect()); let n = 0;
@@ -53,17 +53,17 @@ module.exports = {
     await page.click('.ev-it[data-id="x7"] .ev-drift', { force: true }); await page.waitForTimeout(200);
     expect(await page.$('#ol-detail'), 'detail open');
     await page.click('#ol-detail >> text=EDBA');
-    await page.click('#ol-detail >> text=asap');
+    await page.fill('#od-when', 'asap');
     await page.click('#ol-detail >> text=add to Today'); await page.waitForTimeout(200);
     const x7 = await page.evaluate(() => Data.findItem('x7'));
     expect(x7.area === 'EDBA' && x7.urgency === 'asap' && x7.todayDate, 'detail edits saved');
     await page.fill('#ol-detail .od-title', 'Renamed task');
     await page.keyboard.press('Escape'); await page.waitForTimeout(100);
     expect(await page.evaluate(() => Data.findItem('x7').title) === 'Renamed task', 'title saved on close');
-    // idea → make a task
+    // idea → a task, by changing its priority
     await page.click('.ev-it[data-id="x11"] .ev-drift', { force: true }); await page.waitForTimeout(100);
-    await page.click('#ol-detail >> text=make a task');
-    expect(await page.evaluate(() => Data.findItem('x11').status) === 'open', 'idea made task');
+    await page.fill('#od-when', 'none'); await page.press('#od-when', 'Enter');
+    expect(await page.evaluate(() => Data.findItem('x11').urgency) === null, 'idea made a plain task');
     // delete
     await page.click('#ol-detail >> text=delete');
     await page.click('#ol-detail >> text=yes'); await page.waitForTimeout(100);

@@ -5,6 +5,7 @@
 //   parseWhen('asap')        → { urgency:'asap', label:'asap' }
 //   parseWhen('s' | 'soonish') → { urgency:'soonish', label:'soonish' }
 //   parseWhen('i' | 'idea')  → { idea:true, label:'idea' }
+//   parseWhen('asap by fri')  → { urgency:'asap', dueDate:'…', label:'asap · by Dec 18' }
 //   parseWhen('dec 4', today)→ { dueDate:'2026-12-04', label:'by Dec 4' }
 //   parseWhen('every 2w')    → { recur:{ recurrence:'rolling', … }, label:'↻ every 2 weeks' }
 //   parseWhen('every 2nd & 4th mon') → { recur:{ recurrence:'anchored', recurrenceWeekdays:[0], recurrenceNth:[2,4], … }, label:'↻ 2nd & 4th Mon' }
@@ -13,6 +14,7 @@
 //   parseWhen('done 1h')     → { done:true, seconds:3600, label:'done · 1h' }  ('done' alone → 0s)
 //   parseDuration('1h30')    → 5400 (seconds)
 //   parseArea('r')           → 'Research'
+//   whenText({ urgency, dueDate, cadence, quick }, today) → 'soonish · by Fri · quick' (parses back)
 //   parseTitle('#amd fix x asap') → { title:'fix x', area:'AMD', when:{…} }
 
 (function (root) {
@@ -250,8 +252,9 @@
   // It's stripped as a whole word first, then the rest parses as before; the result gets
   // quick:true and " · quick" on its label. Log-only entries (block/done) and ideas ignore it
   // (an idea can't be quick — the caller drops it, same as urgency).
+  // A "·" between words is ignored, so a value shown by whenText parses back.
   function parseWhen(str, today) {
-    const raw = (str || '').trim();
+    const raw = (str || '').replace(/·/g, ' ').replace(/\s+/g, ' ').trim();
     const words = raw.split(/\s+/).filter(Boolean);
     const rest = words.filter(w => !/^(quick|q)$/i.test(w));
     if (!words.length || rest.length === words.length) return _parseWhen(raw, today);
@@ -283,7 +286,30 @@
     if (ev) return ev;
     const d = parseDate(q.replace(/^(by|due|before) /, ''), today);
     if (d) return { dueDate: d, label: 'by ' + fmt(d) };
+    // priority + date, either order: "asap by fri", "fri soonish" (2026-12-16)
+    const m = q.match(/^(asap|a|!|soonish|soon|s) (.+)$/) || q.match(/^(.+) (asap|a|!|soonish|soon|s)$/);
+    if (m) {
+      const uFirst = /^(asap|a|!|soonish|soon|s)$/.test(m[1]);
+      const u = _parseWhen(uFirst ? m[1] : m[2], today);
+      const ud = parseDate((uFirst ? m[2] : m[1]).replace(/^(by|due|before) /, ''), today);
+      if (ud) return { urgency: u.urgency, dueDate: ud, label: `${u.label} · by ${fmt(ud)}` };
+    }
     return { invalid: true, label: raw };
+  }
+
+  // A due date as bar text that parses back to the same day: "today", "by Fri" (next 6
+  // days), "by Dec 28", or with the year when the short form would mean another year.
+  function dateText(ds, today) {
+    const n = Math.round((toDate(ds) - toDate(today)) / 86400000);
+    if (n === 0) return 'today';
+    if (n > 0 && n < 7) return 'by ' + DOWS[dowOf(ds)][0].toUpperCase() + DOWS[dowOf(ds)].slice(1);
+    return 'by ' + (parseDate(fmt(ds), today) === ds ? fmt(ds) : `${fmt(ds)} ${ds.slice(0, 4)}`);
+  }
+  // A task's current value in step-2 syntax (the detail popover's "when" field).
+  // `cadence` ("every 2 weeks") wins over urgency/date; '' = nothing set.
+  function whenText({ urgency, dueDate, cadence, quick } = {}, today) {
+    const parts = cadence ? [cadence] : [urgency, dueDate ? dateText(dueDate, today) : ''];
+    return [...parts, quick ? 'quick' : ''].filter(Boolean).join(' · ');
   }
 
   // The area step: one letter or any prefix, case-insensitive. '' / no match → null.
@@ -380,7 +406,7 @@
     return bestScore >= 0.6 ? best : null;
   }
 
-  const api = { AREAS, CASE_WORDS, normalizeCase, parseWhen, parseDuration, fmtDuration, parseArea, parseTitle, parseDate, parseEvery, nextNthWeekday, nthLabel, closeMatch, ymd, addDays, fmt };
+  const api = { AREAS, CASE_WORDS, normalizeCase, parseWhen, whenText, parseDuration, fmtDuration, parseArea, parseTitle, parseDate, parseEvery, nextNthWeekday, nthLabel, closeMatch, ymd, addDays, fmt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GFParse = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -216,6 +216,28 @@ eq(C('x'), 'X', 'one character');
 eq(C('A'), 'A', 'one capital (not caps lock)');
 eq(C('OK'), 'Ok', 'two capitals = caps lock');
 
+// ── priority + date, "·", whenText round trips (2026-12-16; T = Wed 2026-11-25) ──
+eq(P.parseWhen('asap by fri', T), { urgency: 'asap', dueDate: '2026-11-27', label: 'asap · by Nov 27' }, 'asap by fri');
+eq(P.parseWhen('dec 4 soonish', T).urgency, 'soonish', 'date then priority');
+eq(P.parseWhen('asap · by Fri · quick', T).quick, true, '· ignored');
+eq(P.parseWhen('asap xyz', T).invalid, true, 'priority + junk');
+eq(P.parseWhen('asap soonish', T).invalid, true, 'two priorities');
+eq(P.parseWhen('asap idea', T).invalid, true, 'priority + idea');
+eq(P.parseWhen('none', T).invalid, true, 'none is popover-only');
+const W = o => P.whenText(o, T);
+eq(W({}), '', 'nothing set');
+eq(W({ urgency: 'idea' }), 'idea', 'idea');
+eq(W({ urgency: 'soonish', quick: true }), 'soonish · quick', 'soonish · quick');
+eq(W({ dueDate: '2026-11-27' }), 'by Fri', 'within the week');
+eq(W({ dueDate: T }), 'today', 'today');
+eq(W({ dueDate: '2026-12-02' }), 'by Dec 2', 'a week out → date');
+eq(W({ dueDate: '2026-09-01' }), 'by Sep 1 2026', 'long overdue keeps its year');
+eq(W({ cadence: 'every 2 weeks', quick: true }), 'every 2 weeks · quick', 'cadence');
+for (let i = -400; i <= 500; i += 1) {
+  const d = P.addDays(T, i), got = P.parseWhen(W({ urgency: 'asap', dueDate: d, quick: true }), T);
+  if (got.dueDate !== d || got.urgency !== 'asap' || !got.quick) eq(got, d, 'round trip ' + d);
+}
+
 // ── quick (size flag, 2026-12-01) ──
 eq(P.parseWhen('quick', T), { quick: true, label: 'quick' }, 'quick');
 eq(P.parseWhen('q', T), { quick: true, label: 'quick' }, 'q → quick');

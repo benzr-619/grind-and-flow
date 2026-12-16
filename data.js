@@ -64,7 +64,7 @@ const Data = (() => {
       id:               r.id,
       type:             r.type,
       title:            r.title,
-      status:           r.status,
+      status:           r.status === 'idea' ? 'open' : r.status, // pre-2026-12-16 ideas (an old open tab may still write one)
       parentProject:    r.parent_project       || null,
       dueDate:          r.due_date             || '',
       scheduledDate:    r.scheduled_date       || '',
@@ -93,7 +93,7 @@ const Data = (() => {
       todayDate:  r.today_date  || '',
       todayOrder: (r.today_order ?? null),
       area:       r.area        || null,
-      urgency:    r.urgency     || null,
+      urgency:    r.status === 'idea' ? 'idea' : r.urgency || null,
       purpose:    r.purpose     || null,
       effort:     r.effort      || null,
       source:     r.source      || null,
@@ -317,7 +317,8 @@ const Data = (() => {
   }
 
   // ─────────────────────────────────────────────
-  // One List — statuses: open / done / recurring / idea.
+  // One List — statuses: open / done / recurring. An idea is an open task with the lowest
+  // urgency, 'idea' (asap → soonish → none → idea; 2026-12-16, was status 'idea').
   // A task is "on Today" when todayDate === today (local). No rollover job:
   // yesterday's items simply stop matching todayList().
   // ─────────────────────────────────────────────
@@ -391,7 +392,8 @@ const Data = (() => {
     if (!title) return null;
     const id = 't' + Date.now() + Math.floor(Math.random() * 1000);
     const today = localToday();
-    const status = recur ? 'recurring' : isIdea ? 'idea' : 'open';
+    isIdea = !recur && (!!isIdea || urgency === 'idea');
+    const status = recur ? 'recurring' : 'open';
     const task = {
       id, type: 'standalone', title, status,
       parentProject: null, dueDate: dueDate || '', scheduledDate: '', scheduledTime: '',
@@ -402,7 +404,7 @@ const Data = (() => {
       recurrenceLastCompletedAt: null, recurrenceAlternate: null,
       todayDate: '', todayOrder: null,
       area: AREAS.includes(area) ? area : null,
-      urgency: urgency === 'asap' || urgency === 'soonish' ? urgency : null,
+      urgency: isIdea ? 'idea' : urgency === 'asap' || urgency === 'soonish' ? urgency : null,
       purpose: null, effort: effort === 'S' && !isIdea ? 'S' : null, source: source || 'app', meta: null, // effort 'S' = quick
     };
     if (recur) Object.assign(task, recur, { recurrenceSeriesId: id });
@@ -424,7 +426,6 @@ const Data = (() => {
   // meta (telemetry, from the caller) = { from, offeredRank, score, parts }; toPosition added here.
   function pullToToday(id, meta) {
     const t = _state.tasks.find(x => x.id === id); if (!t) return;
-    if (t.status === 'idea') t.status = 'open';
     t.todayDate = localToday();
     t.todayOrder = _nextTodayOrder();
     upsertTask(t);
@@ -545,12 +546,12 @@ const Data = (() => {
   function todayList() {
     const t = localToday();
     return _state.tasks
-      .filter(x => x.todayDate === t && x.status !== 'done' && x.status !== 'idea')
+      .filter(x => x.todayDate === t && x.status !== 'done')
       .sort((a, b) => (a.todayOrder ?? Infinity) - (b.todayOrder ?? Infinity));
   }
   function openTasks()      { return _state.tasks.filter(x => x.status === 'open'); }
   function recurringTasks() { return _state.tasks.filter(x => x.status === 'recurring'); }
-  function ideas()          { return _state.tasks.filter(x => x.status === 'idea'); }
+  function ideas()          { return _state.tasks.filter(x => x.status === 'open' && x.urgency === 'idea'); }
   function events()         { return _state.events || []; }
   function shifts()         { return _state.shifts || []; }
 

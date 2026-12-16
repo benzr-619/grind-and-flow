@@ -14,7 +14,7 @@ module.exports = {
       T('e', 'RISE grant budget justification', { area: 'Research', due_date: ago(-8) }),
       T('f', 'Shortlist Innovations 2027 speakers', { area: 'EDBA', today_date: ago(2) }),
       T('g', 'Order soil for the fiddle leaf', { area: 'Home', date_added: ago(1) }),
-      T('i', 'Stats basics series for residents', { area: 'Research', status: 'idea' }),
+      T('i', 'Stats basics series for residents', { area: 'Research', urgency: 'idea' }),
       T('r1', 'Clean cat fountain', { status: 'recurring', recurrence: 'rolling', recurrence_interval_n: 5, recurrence_interval_unit: 'days', scheduled_date: today, area: 'Home' }),
       T('r2', 'Pay rent', { status: 'recurring', recurrence: 'anchored', recurrence_month_day: 1, due_date: today, area: 'Home' }),
     ],

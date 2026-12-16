@@ -91,7 +91,7 @@ module.exports = {
     await page.fill('#ph-cap-title', 'Podcast idea'); await chip('+ Today'); await chip('idea');
     expect((await lit()).join() === 'idea', 'idea clears + Today: ' + await lit());
     await chip('quick'); expect((await lit()).join() === 'idea', 'quick disabled for an idea');
-    await save(); t = await find('Podcast idea'); expect(t.status === 'idea' && !t.todayDate && !t.effort, 'idea');
+    await save(); t = await find('Podcast idea'); expect(t.urgency === 'idea' && !t.todayDate && !t.effort, 'idea');
     expect((await toast()).startsWith('Idea saved'), 'idea toast');
 
     // 6. + Today → end of Today, desktop Shift+Enter telemetry

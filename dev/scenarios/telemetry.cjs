@@ -12,6 +12,7 @@ module.exports = {
       T('o2', 'Grant budget', { due_date: daysAgo(-3), area: 'Research' }),
       T('o3', 'Plain thing', {}),
       T('o4', 'Someday closet', { urgency: 'soonish' }),
+      T('i1', 'Podcast idea', { urgency: 'idea' }),
       T('r1', 'Clean fountain', { status: 'recurring', recurrence: 'rolling', recurrence_interval_n: 5, recurrence_interval_unit: 'days', scheduled_date: today }),
       // leftovers on the most recent prior Today (2 days ago) + an older one that must be ignored
       T('y1', 'Left one', { today_date: daysAgo(2), today_order: 1 }),
@@ -68,6 +69,16 @@ module.exports = {
     expect(p.meta.from === 'detail' && p.meta.offeredRank === null && p.meta.toPosition === 3 && typeof p.meta.score === 'number', 'detail pull meta: ' + JSON.stringify(p.meta));
     let todayIds = await page.$$eval('.ol-li', els => els.map(e => e.dataset.id));
     expect(todayIds.join() === `${third},o1,o3`, 'today order: ' + todayIds);
+
+    // ── ideas: not offered until the filter is on; null score/parts everywhere ──
+    expect(!(await evs('offered', 'i1')).length, 'idea not offered normally');
+    await page.click('.ol-qf[data-filter=ideas]');
+    expect(JSON.stringify((await evs('offered', 'i1')).map(e => e.meta)) === JSON.stringify([{ rank: 1, score: null, parts: null, ideasFilter: true }]), 'idea offered meta');
+    await page.evaluate(() => App.olPull('i1')); await page.waitForTimeout(300);
+    p = (await evs('pulled', 'i1'))[0];
+    expect(p.meta.ideasFilter === true && p.meta.offeredRank === 1 && p.meta.score === null && p.meta.toPosition === 4, 'idea pulled meta: ' + JSON.stringify(p.meta));
+    await page.evaluate(() => { App.olSendBack('i1'); }); await page.waitForTimeout(300);
+    await page.click('.ol-qf[data-filter=ideas]');
 
     // ── reorder: drag o3 to the top ──
     await page.dragAndDrop('.ol-li[data-id="o3"]', '.ol-li:first-child', { targetPosition: { x: 40, y: 5 } });

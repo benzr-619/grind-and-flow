@@ -28,7 +28,7 @@ module.exports = {
     T('l-8', 'Due in 8', { due_date: inD(8) }), T('l-30', 'Due in 30', { due_date: inD(30) }),
     T('l-soonish-20', 'Soonish far', { urgency: 'soonish', due_date: inD(20) }),
     A('ra9', 9), R('rr10', 10),
-    T('i1', 'An idea', { status: 'idea' }),
+    T('i1', 'An idea', { urgency: 'idea' }),
   ] }),
   run: async (page) => {
     const expect = (c, m) => { if (!c) throw new Error('assert: ' + m); };
@@ -71,13 +71,42 @@ module.exports = {
       if (id === '(new)') continue;
       expect(buckets[id] === k, `${id} → ${k} (got ${buckets[id]})`);
     }
-    // detail popover priority chips: asap · soonish · none
+    // detail popover "when" field
     await page.click('.ev-it[data-id="s-soonish"] .ev-drift', { force: true }); await page.waitForTimeout(150);
-    expect(await page.$('#ol-detail .ol-chip.on >> text=soonish'), 'detail chip "soonish" on');
+    expect(await page.inputValue('#od-when') === 'soonish', 'when shows soonish');
     const dtxt = await page.textContent('#ol-detail');
     expect(!dtxt.includes('no rush') && !dtxt.includes('whenever'), 'no old labels in detail');
-    await page.click('#ol-detail .ol-chip >> text=none'); await page.waitForTimeout(100);
-    expect(await page.evaluate(() => Data.findItem('s-soonish').urgency) === null, 'none chip clears urgency');
+    const when = async v => { await page.fill('#od-when', v); await page.press('#od-when', 'Enter'); await page.waitForTimeout(80); };
+    const item = () => page.evaluate(() => ({ ...Data.findItem('s-soonish') }));
+    await when('none');
+    expect((await item()).urgency === null && await page.inputValue('#od-when') === '', 'none clears urgency');
+    // value replaces both; dates shown so they parse back
+    await when('asap by ' + inD(3));
+    let it = await item();
+    expect(it.urgency === 'asap' && it.dueDate === inD(3), 'priority + date: ' + JSON.stringify([it.urgency, it.dueDate]));
+    const dow = new Date(inD(3) + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' });
+    expect(await page.inputValue('#od-when') === `asap · by ${dow}`, 'shows: ' + await page.inputValue('#od-when'));
+    await when('in 3d');
+    it = await item(); expect(it.urgency === null && it.dueDate === inD(3), 'a date alone drops asap');
+    // bad input / block / done: hint, nothing saved; Esc reverts and keeps the popover
+    for (const bad of ['gibberish', 'block', 'done 1h']) {
+      await when(bad);
+      expect((await page.textContent('#od-when-hint')).includes("didn't catch that"), bad + ' → hint');
+      expect((await item()).dueDate === inD(3), bad + ' saved nothing');
+    }
+    await page.screenshot({ path: (process.env.SHOT_DIR || '.') + '/when-field.png' });
+    await page.press('#od-when', 'Escape');
+    expect(await page.$('#ol-detail') && await page.inputValue('#od-when') === `by ${dow}`, 'Esc reverts, popover stays');
+    expect(await page.isHidden('#od-when-hint'), 'hint gone');
+    // typing then clicking another control: blur saves and the click still lands
+    await page.fill('#od-when', 'soonish'); await page.click('#ol-detail >> text=add to Today'); await page.waitForTimeout(150);
+    it = await item(); expect(it.urgency === 'soonish' && !it.dueDate && it.todayDate === inD(0), 'blur saves + click lands');
+    // outside click: a bad value is dropped, a good one saved
+    await page.fill('#od-when', 'nope'); await page.mouse.click(5, 890); await page.waitForTimeout(100);
+    expect(!(await page.$('#ol-detail')) && (await item()).urgency === 'soonish', 'bad value dropped on close');
+    await page.evaluate(() => App.olOpenDetail('s-soonish'));
+    await page.fill('#od-when', 'idea'); await page.mouse.click(5, 890); await page.waitForTimeout(100);
+    expect((await item()).urgency === 'idea', 'good value saved on close');
     await page.screenshot({ path: (process.env.SHOT_DIR || '.') + '/everything-urgency.png' });
   },
 };
