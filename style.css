@@ -759,6 +759,13 @@ body.kbd-hints .ol-start[data-sc] { opacity: 1; } /* the ⌥S hold-hint shows it
 .ev-it.hilite .ev-title { background: var(--ol-hilite); }
 .ev-drift:hover, .ev-drift:focus-visible { animation-play-state: paused; }
 .ev-drift:hover .ev-title { color: var(--ol-ink); text-decoration: underline; text-decoration-color: var(--ol-line-2); text-underline-offset: 3px; }
+.ev-it.dragging { opacity: 0.35; }
+.ev-zone { position: absolute; border-radius: 14px; pointer-events: none; transition: background .15s; }
+.ev-zone.over { background: var(--ol-chip); }
+.ev-empties { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 20; display: flex; gap: 10px; }
+.ev-empty-zone { min-width: 120px; padding: 16px 20px; text-align: center; white-space: nowrap; font-size: 12px; color: var(--ol-grey); background: var(--ol-bg); border: 1px dashed var(--ol-line-2); border-radius: 14px; }
+.ev-empty-zone.over { background: var(--ol-chip); color: var(--ol-ink); border-color: var(--ol-ink); }
+.ev-undo { font: inherit; color: var(--ol-ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 4px; }
 .ev-empty { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); }
 @keyframes ev-drift { 0%,100% { transform: translate(0,0); } 33% { transform: translate(3px,-3px); } 66% { transform: translate(-2px,2px); } }
 @keyframes ev-fade { from { opacity: 0; } to { opacity: 1; } }

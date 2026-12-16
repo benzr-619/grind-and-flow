@@ -2715,7 +2715,8 @@ const App = (() => {
         <span class="ev-count" id="ev-count"></span>
       </header>
       <div class="ev-entry-wrap">${_entryBarHtml('everything')}</div>
-      <div class="ev-canvas${_evZoomed ? ' zoomed' : ''}" id="ev-canvas" onclick="App._evCanvasClick(event)"></div>`;
+      <div class="ev-canvas${_evZoomed ? ' zoomed' : ''}" id="ev-canvas" onclick="App._evCanvasClick(event)"
+        ondragover="App._evDragOver(event)" ondragleave="App._evDragLeave(event)" ondrop="App._evDrop(event)"></div>`;
   }
 
   function _afterEverythingRender() {
@@ -2797,7 +2798,7 @@ const App = (() => {
     canvas.style.height = canvasH + 'px';
     canvas.classList.toggle('dense', !!best && best.lineH < 34);
 
-    const pos = {}; const labels = [];
+    const pos = {}; const labels = []; const zones = []; // zones = each cluster's drop area
     let rowTop = 0;
     (best ? best.rowsPlan : []).forEach(R => {
       const lineH = best.lineH, subW = R.subW, gapW = subW * GAP_F;
@@ -2811,6 +2812,7 @@ const App = (() => {
         const jy = slack > 0 ? ((_hashStr(p.key) % 100) / 100 - 0.5) * Math.min(slack, 80) : 0;
         const top = rowTop + LABEL_H + Math.max(0, slack / 2 + jy);
         labels.push({ key: p.key, n: p.n, x: x + 6, y: top - LABEL_H + 8 });
+        zones.push({ key: p.key, x: x - gapW / 2, y: rowTop, w: p.cols * subW + gapW, h: LABEL_H + R.rowH });
         g.forEach((t, i) => {
           const col = Math.floor(i / p.per), row = i % p.per;
           const h = _hashStr(t.id);
@@ -2820,6 +2822,8 @@ const App = (() => {
       });
       rowTop += LABEL_H + R.rowH + ROW_GAP;
     });
+
+    _evZones = zones;
 
     // Labels (rebuilt — they fade in)
     let lblLayer = canvas.querySelector('.ev-labels');
@@ -2841,6 +2845,9 @@ const App = (() => {
         el = document.createElement('div');
         el.className = 'ev-it';
         el.dataset.id = t.id;
+        el.draggable = true;
+        el.addEventListener('dragstart', _evDragStart);
+        el.addEventListener('dragend', _evDragEnd);
         // first appearance: start at the cluster position (no glide from 0,0)
         el.style.transition = 'none';
       }
@@ -2870,6 +2877,132 @@ const App = (() => {
       _evHighlightId = null;
       document.querySelector(`.ev-it[data-id="${id}"]`)?.classList.remove('hilite');
     }, 1800);
+  }
+
+  // ── Dragging an item to another cluster (2026-12-16) ──
+  // Dropping sets whatever the current group-by sorts on, so the item really belongs where
+  // it lands: _evMovePatch gives the fields, and a target counts only if the patched task
+  // would be grouped there. Facts can't be dragged: date entered, and a recurring task's
+  // dates (its schedule decides its urgency bucket).
+  let _evZones = [];
+  let _evDragId = null, _evDragGrab = null;
+
+  // → fields to set · 'ask' (Later needs a date we don't have) · null (can't go there)
+  function _evMovePatch(t, key, today) {
+    if (_evGroupOf(t, today) === key) return null;
+    const rec = t.status === 'recurring';
+    let p = {};
+    if (key === 'Ideas') p = { urgency: 'idea', dueDate: '', effort: null };
+    else {
+      if (_isIdea(t)) p.urgency = null;
+      if (_evMode === 'area') p.area = key === 'No area' ? null : key;
+      if (_evMode === 'size') p.effort = key === 'Quick' ? 'S' : null;
+      if (_evMode === 'urgency') {
+        if (rec) return null;
+        const n = t.dueDate ? _olDaysBetween(today, t.dueDate) : null;
+        if (key === 'Now') p.urgency = 'asap';
+        if (key === 'Soonish') { p.urgency = 'soonish'; if (n != null && (n < 2 || n > 7)) p.dueDate = ''; }
+        if (key === 'Whenever') { p.urgency = null; p.dueDate = ''; }
+        if (key === 'Later') { if (n == null || n < 8) return 'ask'; p.urgency = null; }
+      }
+    }
+    return _evGroupOf({ ...t, ...p }, today) === key ? p : null;
+  }
+
+  function _evDragStart(e) {
+    const id = e.currentTarget.dataset.id, t = Data.findItem(id);
+    if (!t) { e.preventDefault(); return; }
+    olCloseDetail();
+    const r = e.currentTarget.getBoundingClientRect();
+    _evDragId = id; _evDragGrab = { x: e.clientX - r.left, y: e.clientY - r.top };
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('application/x-gf-task', id); // not text/plain: the entry bar would take it
+    // Changing the page inside dragstart can cancel the drag in Chrome.
+    setTimeout(() => { if (_evDragId === id) _evShowTargets(t); }, 0);
+  }
+
+  // Clusters with nothing in them aren't laid out, so they show as chips while dragging.
+  function _evShowTargets(t) {
+    const canvas = document.getElementById('ev-canvas'); if (!canvas) return;
+    const today = Data.localToday();
+    document.querySelector(`.ev-it[data-id="${t.id}"]`)?.classList.add('dragging');
+    canvas.insertAdjacentHTML('afterbegin', `<div class="ev-zones">${_evZones.map(z =>
+      `<div class="ev-zone" data-key="${z.key}" style="left:${z.x}px;top:${z.y}px;width:${z.w}px;height:${z.h}px"></div>`).join('')}</div>`);
+    const shown = new Set(_evZones.map(z => z.key));
+    const empty = _EV_GROUPS[_evMode].filter(k => !shown.has(k) && _evMovePatch(t, k, today));
+    if (empty.length) canvas.insertAdjacentHTML('afterend', `<div class="ev-empties">${empty.map(k =>
+      `<div class="ev-empty-zone" data-key="${k}" ondragover="App._evDragOver(event)" ondragleave="App._evDragLeave(event)" ondrop="App._evDrop(event)">${k}</div>`).join('')}</div>`);
+    if (_evMode === 'urgency' && t.status === 'recurring') _olFlash('everything', '↻ goes by its schedule — click it to change that', 3200);
+    else if (_evMode === 'entered') _olFlash('everything', _isIdea(t) ? "date entered doesn't change — drop on its own date to make it a task" : "date entered doesn't change — only Ideas takes a drop", 3200);
+  }
+
+  function _evTargetKey(e) {
+    const chip = e.target.closest?.('.ev-empty-zone');
+    if (chip) return chip.dataset.key;
+    const canvas = document.getElementById('ev-canvas'); if (!canvas) return null;
+    const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    return _evZones.find(z => x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h)?.key || null;
+  }
+  function _evMarkTarget(key) {
+    document.querySelectorAll('.ev-zone, .ev-empty-zone').forEach(z => z.classList.toggle('over', z.dataset.key === key));
+  }
+  function _evDragOver(e) {
+    const t = _evDragId && Data.findItem(_evDragId); if (!t) return;
+    const key = _evTargetKey(e);
+    const ok = key && _evMovePatch(t, key, Data.localToday());
+    _evMarkTarget(ok ? key : null);
+    if (ok) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }
+  }
+  function _evDragLeave(e) { if (!e.currentTarget.contains(e.relatedTarget)) _evMarkTarget(null); }
+  function _evDragEnd() {
+    _evDragId = null;
+    document.querySelectorAll('.ev-zones, .ev-empties').forEach(el => el.remove());
+    document.querySelector('.ev-it.dragging')?.classList.remove('dragging');
+  }
+
+  function _evDrop(e) {
+    const t = _evDragId && Data.findItem(_evDragId), key = _evTargetKey(e);
+    const today = Data.localToday();
+    const p = t && key && _evMovePatch(t, key, today);
+    const grab = _evDragGrab;
+    _evDragEnd();
+    if (!p) return;
+    e.preventDefault();
+    if (p === 'ask') { // nothing is saved until a date is typed
+      olOpenDetail(t.id);
+      const inp = document.getElementById('od-when');
+      inp.focus(); inp.select();
+      _odWhenHint('Later needs a date more than a week out — dec 28, in 2w…');
+      return;
+    }
+    const before = {}; Object.keys(p).forEach(k => { before[k] = t[k]; });
+    const lost = [
+      _isIdea(t) && 'now a task',
+      before.dueDate && p.dueDate === '' && `${GFParse.whenText({ dueDate: before.dueDate }, today)} removed`,
+      key === 'Ideas' && before.effort === 'S' && 'quick removed',
+    ].filter(Boolean);
+    Object.assign(t, p);
+    Data.upsertTask(t);
+    // Glide on from where it was let go, not from its old cluster.
+    const el = document.querySelector(`.ev-it[data-id="${t.id}"]`), canvas = document.getElementById('ev-canvas');
+    if (el && canvas) {
+      const r = canvas.getBoundingClientRect();
+      el.style.transition = 'none';
+      el.style.left = (e.clientX - r.left - grab.x) + 'px'; el.style.top = (e.clientY - r.top - grab.y) + 'px';
+      el.offsetHeight; el.style.transition = '';
+    }
+    _olHighlight(t.id);
+    _olFlash('everything', ['→ ' + key, ...lost].join(' · ') + '  ', 6000);
+    const kh = document.querySelector('#ol-entry-everything .ol-keyhint');
+    if (!kh) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'ev-undo'; b.textContent = 'undo';
+    b.onclick = () => {
+      const cur = Data.findItem(t.id);
+      if (cur) { Object.assign(cur, before); Data.upsertTask(cur); _olHighlight(cur.id); }
+      _olFlash('everything', cur ? 'undone' : 'that task is gone');
+    };
+    kh.appendChild(b);
   }
 
   function _evCanvasClick(e) { if (e.target.id === 'ev-canvas') olCloseDetail(); }
@@ -3297,7 +3430,7 @@ const App = (() => {
     // One List (desktop)
     olGo, olDone, olSendBack, olPull, olStart, olOpenDetail, olCloseDetail, olHideOffer, olShowOffer, olOfferAll, olFilter,
     _olDragStart, _olDragEnd, _olListDragOver, _olDrop, _olKey, _olInput, _olChip, _olDupKeep, _olDupOpen,
-    evMode, _evCanvasClick, _odSet, _odToday, _odWhenKey, _odWhenSave, _odDelAsk, _odDel,
+    evMode, _evCanvasClick, _evDragOver, _evDragLeave, _evDrop, _odSet, _odToday, _odWhenKey, _odWhenSave, _odDelAsk, _odDel,
     logWeek, logRestore, logEditMin, logEditArea, logDelAsk, logDel,
     // Phone
     _phCapOpen, _phCapClose, _phCapSave, _phCapChip, _phCapPickDate, _phCapTouchStart, _phCapTouchMove, _phCapTouchEnd, _phDone, _phTouchStart, _phTouchMove, _phTouchEnd,
